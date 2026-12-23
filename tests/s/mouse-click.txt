@@ -1,0 +1,17 @@
+size 1000 400
+run "C:\Program Files\Git\bin\bash.exe" -c "head -c 1500 /c/Users/User/Desktop/Iskra/src/vt.rs; sleep 20"
+waitfor last_mut
+set shaders mouse-click.glsl
+expect errors {}
+wait 600
+shot out/m-click-0.png
+click 330 200
+wait 60
+click 700 250
+wait 60
+shot out/m-click-1.png
+wait 150
+shot out/m-click-2.png
+wait 700
+shot out/m-click-3.png
+bench

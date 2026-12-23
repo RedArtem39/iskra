@@ -257,7 +257,7 @@ extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                 let _ = ReleaseCapture();
                 return LRESULT(0);
             }
-            WM_CAPTURECHANGED => { if a.drag != Drag::None && lp.0 != h.0 as isize { a.drag = Drag::None; } }
+            WM_CAPTURECHANGED => { a.held = false; if a.drag != Drag::None && lp.0 != h.0 as isize { a.drag = Drag::None; } }
             WM_MOUSEWHEEL => {
                 a.mods = mods();
                 let mut p = POINT { x, y };

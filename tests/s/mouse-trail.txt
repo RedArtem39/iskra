@@ -1,0 +1,64 @@
+size 1000 400
+run "C:\Program Files\Git\bin\bash.exe" -c "head -c 1500 /c/Users/User/Desktop/Iskra/src/vt.rs; sleep 20"
+waitfor last_mut
+set shaders mouse-trail.glsl
+expect errors {}
+wait 600
+move 150 220
+wait 9
+move 176 247
+wait 9
+move 202 272
+wait 9
+move 228 294
+wait 9
+move 254 312
+wait 9
+move 280 324
+wait 9
+move 306 329
+wait 9
+move 332 328
+wait 9
+move 358 320
+wait 9
+move 384 305
+wait 9
+move 410 285
+wait 9
+move 436 261
+wait 9
+move 462 235
+wait 9
+move 488 209
+wait 9
+move 514 182
+wait 9
+move 540 158
+wait 9
+move 566 137
+wait 9
+move 592 122
+wait 9
+move 618 113
+wait 9
+move 644 111
+wait 9
+move 670 115
+wait 9
+move 696 126
+wait 9
+move 722 143
+wait 9
+move 748 165
+wait 9
+move 774 190
+wait 9
+move 800 217
+wait 9
+shot out/m-trail-1.png
+wait 130
+shot out/m-trail-2.png
+wait 400
+shot out/m-trail-3.png
+bench

@@ -82,6 +82,12 @@ pub struct PostParams {
     pub background: Rgba,
     pub cursor: [f32; 4], pub prev_cursor: [f32; 4], pub cursor_color: Rgba,
     pub cursor_time: f32, pub focus: f32, pub frame: f32, pub delta: f32,
+    /// Как iMouse в Shadertoy, но ось Y вниз, как у fragCoord
+    pub mouse: [f32; 4],
+    /// Последние клики ЛКМ: x, y, время
+    pub clicks: [[f32; 4]; 4],
+    /// Путь указателя, последняя точка самая свежая: x, y, время, соединена ли с предыдущей
+    pub trail: [[f32; 4]; 32],
 }
 
 pub struct Gfx {
@@ -141,14 +147,16 @@ fn glsl(src: &str) -> std::result::Result<String, String> {
     let text = format!("#version 450
 layout(set=0,binding=0) uniform texture2D _t0;
 layout(set=0,binding=1) uniform sampler _s0;
-layout(set=0,binding=2) uniform Globals {{ vec4 g_res; vec4 g_bg; vec4 g_cur; vec4 g_prev; vec4 g_curcol; vec4 g_misc; }};
+layout(set=0,binding=2) uniform Globals {{ vec4 g_res; vec4 g_bg; vec4 g_cur; vec4 g_prev; vec4 g_curcol; vec4 g_misc; vec4 g_mouse; vec4 g_clicks[4]; vec4 g_trail[32]; }};
 layout(location=0) out vec4 _out;
 #define iChannel0 sampler2D(_t0, _s0)
 #define iResolution vec3(g_res.zw, 1.0)
 #define iTime g_res.x
 #define iTimeDelta g_misc.w
 #define iFrame int(g_misc.z)
-#define iMouse vec4(0.0)
+#define iMouse g_mouse
+#define iMouseClicks g_clicks
+#define iMouseTrail g_trail
 #define iCurrentCursor vec4(g_cur.x, g_cur.y + g_cur.w, g_cur.zw)
 #define iPreviousCursor vec4(g_prev.x, g_prev.y + g_prev.w, g_prev.zw)
 #define iCurrentCursorColor g_curcol

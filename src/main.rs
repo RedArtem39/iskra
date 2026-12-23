@@ -20,6 +20,8 @@ pub static SHADERS: &[(&str, &str)] = &[
     ("cursor-spark.glsl", include_str!("../assets/shaders/cursor-spark.glsl")),
     ("cursor-comet.glsl", include_str!("../assets/shaders/cursor-comet.glsl")),
     ("cursor-ripple.glsl", include_str!("../assets/shaders/cursor-ripple.glsl")),
+    ("mouse-trail.glsl", include_str!("../assets/shaders/mouse-trail.glsl")),
+    ("mouse-click.glsl", include_str!("../assets/shaders/mouse-click.glsl")),
     ("snow.glsl", include_str!("../assets/shaders/snow.glsl")),
     ("rain-glass.glsl", include_str!("../assets/shaders/rain-glass.glsl")),
     ("aurora.hlsl", include_str!("../assets/shaders/aurora.hlsl")),

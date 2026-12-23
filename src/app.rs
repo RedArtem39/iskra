@@ -94,6 +94,12 @@ pub struct App {
     pub notes: Vec<(String, Instant)>,
     pub dirty: bool,
     pub animating: bool,
+    // Мышь для шейдеров
+    pub held: bool,
+    just_clicked: bool,
+    sh_mouse: [f32; 4],
+    clicks: [[f32; 4]; 4],
+    trail: [[f32; 4]; 32],
     last: Instant,
     start: Instant,
     pub activity: Instant,
@@ -129,7 +135,7 @@ impl App {
         let mut a = App {
             hwnd, gfx, fonts, ui_cache: HashMap::new(), theme: themes[0].clone(), themes, cfg, tabs: vec![], active: 0, size: (w as f32, h as f32), dpi, focused: true, maximized: false, fullscreen: false,
             live_blur: false, origin: (0.0, 0.0), mouse: (-1.0, -1.0), mods: Mods::default(), drag: Drag::None, click: (now, 0.0, 0.0, 0), hot: vec![], panel: Panel::default(), island: 0.0, select_step: now, menu: None, search: None, paste_ask: None,
-            asks: vec![], profiles: vec![], posts: vec![], shader_errors: HashMap::new(), notes: vec![], dirty: true, animating: false, last: now, start: now, activity: now, flash: None, scroll_seen: now - Duration::from_secs(9),
+            asks: vec![], profiles: vec![], posts: vec![], shader_errors: HashMap::new(), notes: vec![], dirty: true, animating: false, held: false, just_clicked: false, sh_mouse: [0.0; 4], clicks: [[0.0, 0.0, -100.0, 0.0]; 4], trail: [[0.0, 0.0, -100.0, 0.0]; 32], last: now, start: now, activity: now, flash: None, scroll_seen: now - Duration::from_secs(9),
             corners: None, cursor_now: [0.0; 4], cursor_prev: [0.0; 4], cursor_at: 0.0, frames: 0, hover_link: None, clip: None, save_at: None, image_key: Default::default(), wall_key: Default::default(), wallpaper_path: String::new(), report_cell: (0, 0), wheel: 0.0,
         };
         a.apply(None);
@@ -562,7 +568,23 @@ impl App {
     }
     fn mouse_mode(&self) -> Mouse { if self.mods.shift { return Mouse::Off; } self.tabs.get(self.active).map_or(Mouse::Off, |t| t.sh.lock().modes.mouse) }
     pub fn hot_at(&self, x: f32, y: f32) -> Option<(Rect, Hot)> { self.hot.iter().rev().find(|h| h.0.has(x, y)).cloned() }
+    /// Точка пути указателя. Точки идут не чаще 12 мс, поэтому 32 штук хватает на 0.38 с при любой частоте мыши.
+    fn track(&mut self, x: f32, y: f32) {
+        let t = self.start.elapsed().as_secs_f32();
+        let (a, b) = (self.trail[30], self.trail[31]);
+        let joined = self.mouse.0 >= 0.0 && t - b[2] < 0.15;
+        if joined && b[3] > 0.5 && b[2] - a[2] < 0.012 { self.trail[31] = [x, y, t, 1.0]; }
+        else { self.trail.rotate_left(1); self.trail[31] = [x, y, t, joined as u32 as f32]; }
+        if self.held { self.sh_mouse[0] = x; self.sh_mouse[1] = y; }
+    }
     pub fn press(&mut self, x: f32, y: f32, b: Btn) {
+        if b == Btn::Left {
+            self.held = true;
+            self.just_clicked = true;
+            self.sh_mouse = [x, y, x, y];
+            self.clicks.rotate_left(1);
+            self.clicks[3] = [x, y, self.start.elapsed().as_secs_f32(), 0.0];
+        }
         self.mouse = (x, y);
         self.dirty = true;
         let now = Instant::now();
@@ -604,6 +626,7 @@ impl App {
     }
     pub fn moved(&mut self, x: f32, y: f32) {
         if (x, y) == self.mouse { return; }
+        self.track(x, y);
         self.mouse = (x, y);
         match self.drag {
             Drag::Select => {
@@ -624,6 +647,7 @@ impl App {
         self.dirty = true;
     }
     pub fn release(&mut self, x: f32, y: f32, b: Btn) {
+        if b == Btn::Left { self.held = false; }
         match std::mem::replace(&mut self.drag, Drag::None) {
             Drag::Report(n) => { self.mouse_report(n, x, y, false); }
             Drag::Select => {
@@ -737,9 +761,14 @@ impl App {
         self.draw_ui(&mut ui, dt);
         self.frames += 1;
         let time = (now - self.start).as_secs_f32();
+        // z > 0, пока кнопка нажата; w > 0 только в кадре нажатия
+        let m = self.sh_mouse;
+        let mouse = [m[0], m[1], if self.held { m[2] } else { -m[2] }, if self.just_clicked { m[3] } else { -m[3] }];
+        self.just_clicked = false;
         let p = PostParams {
             time, scale: self.dpi, resolution: [self.size.0, self.size.1], background: rgba(self.theme.bg, 1.0), cursor: self.cursor_now, prev_cursor: self.cursor_prev, cursor_color: rgba(self.theme.cursor, 1.0),
             cursor_time: self.cursor_at, focus: self.focused as u32 as f32, frame: self.frames as f32, delta: dt,
+            mouse, clicks: self.clicks, trail: self.trail,
         };
         self.gfx.render(&l, &ui, &self.posts, &p)
     }
