@@ -1,12 +1,78 @@
 # Iskra
-Терминал для Windows на Rust: свой VT-парсер, рендер D3D11/DirectWrite, ConPTY 1.25 от Microsoft вшит в exe.
-- Сборка: `cargo build --release`, готовое в `target/release/iskra.exe` и `icat.exe`.
-- Настройки: Ctrl+, или `%APPDATA%\Iskra\config.toml`; там же папки `shaders` (HLSL Windows Terminal, GLSL с mainImage) и `themes` (*.conf от kitty).
-- Проверка без окна: `ISKRA_CONFIG_DIR=папка iskra.exe --script сценарий.txt` (команды в `src/script.rs`).
 
-Известное: `cat` из Git Bash портит картинку, отправленную одним большим куском; через `icat`, Python и `dd bs=4096` она целая.
+Терминал для Windows на Rust: свой VT-парсер, рендер на D3D11 и DirectWrite, картинки, шейдеры, прозрачность и блюр.
+Один exe, ставить ничего не нужно.
 
-Скорость (замер 23.12.2026): разбор 108 МБ/с, через ConPTY 53 МБ/с. Программы Git Bash пишут в консоль сами медленно, около 0,5 МБ/с.
-Сценарии лежат в `tests/s`, проверка настоящего окна: `python tests/window.py target/release/iskra.exe` (окно за краем экрана, фокус не трогает).
+![Северное сияние](docs/aurora.png)
 
-Мышь в GLSL-шейдерах: `iMouse` как в Shadertoy (но ось Y вниз, как у `fragCoord`), `iMouseClicks[4]` (x, y, время клика ЛКМ), `iMouseTrail[32]` (x, y, время, соединена ли с предыдущей точкой; последняя самая свежая). Примеры: `mouse-trail.glsl`, `mouse-click.glsl`.
+## Что умеет
+
+- PowerShell, cmd, WSL, Git Bash, vim и всё остальное, что работает через ConPTY
+- Вкладки в четырёх стилях, поиск, ссылки по Ctrl+клик, выделение с прокруткой
+- Лигатуры, цветные эмодзи, CJK, своя отрисовка рамок и блоков
+- Картинки: Sixel и протокол Kitty, `icat.exe` в комплекте
+- Свои шейдеры: формат Windows Terminal (HLSL), Ghostty и Shadertoy (GLSL с `mainImage`)
+- Прозрачность, dual Kawase, плавные курсор и прокрутка
+- Настройки в окне, применяются сразу; то же самое лежит в `config.toml`
+
+![Настройки](docs/settings.png)
+
+## Сборка
+
+Нужны Rust и MSVC.
+
+```
+cargo build --release
+```
+
+Готовое: `target/release/iskra.exe` и `icat.exe`.
+
+## Клавиши
+
+| Клавиши | Действие |
+|---|---|
+| Ctrl+, | настройки |
+| Ctrl+Shift+T / Ctrl+Shift+W | новая вкладка / закрыть |
+| Ctrl+Tab, Ctrl+Alt+1…9 | переключение вкладок |
+| Ctrl+Shift+F | поиск |
+| Ctrl+C / Ctrl+V | копировать выделенное / вставить |
+| Ctrl + / − / 0 | размер шрифта |
+| F11 | полный экран |
+
+Меняются в разделе `[keys]` файла `%APPDATA%\Iskra\config.toml`.
+Если полоса вкладок скрыта, кнопки окна выезжают у правого верхнего края.
+
+## Шейдеры
+
+Лежат в `%APPDATA%\Iskra\shaders`, рядом папка `themes` для тем kitty (`*.conf`). Включённый шейдер перечитывается после сохранения.
+В комплекте: `crt`, `bloom`, `grain`, `cursor-spark`, `cursor-comet`, `cursor-ripple`, `mouse-trail`, `mouse-click`, `snow`, `rain-glass`, `aurora`, `vhs`, `phosphor`.
+
+![Хвост за мышью](docs/mouse-trail.png)
+
+Кроме обычных `iTime`, `iResolution`, `iChannel0`, в GLSL доступны:
+
+- `iCurrentCursor`, `iPreviousCursor`, `iTimeCursorChange`, `iCurrentCursorColor`: текстовый курсор, как в Ghostty
+- `iMouse`: как в Shadertoy, но ось Y идёт вниз, как у `fragCoord`
+- `iMouseClicks[4]`: последние клики ЛКМ (x, y, время)
+- `iMouseTrail[32]`: путь указателя (x, y, время, соединена ли с предыдущей точкой), последняя точка самая свежая
+
+Текстуры, звук и несколько буферов из Shadertoy не поддерживаются.
+
+## Блюр
+
+Живой блюр того, что под окном, даёт [dwmx](https://github.com/RedArtem39/dwmx). Без него Iskra размывает обои сама.
+
+## Известное
+
+- `cat` из Git Bash портит картинку, отправленную одним большим куском. Через `icat`, Python и `dd bs=4096` она целая.
+- Программы Git Bash выводят большой текст медленно, около 0,5 МБ/с. Python в том же терминале даёт 53 МБ/с.
+
+## Проверка
+
+- `cargo test --bin iskra`
+- Без окна: `ISKRA_CONFIG_DIR=папка iskra.exe --script tests/s/mouse.txt`, команды описаны в `src/script.rs`. В части сценариев зашиты пути моей машины.
+- Настоящее окно за краем экрана: `python tests/window.py target/release/iskra.exe`
+
+## Чужое
+
+`third_party/conpty`: Microsoft ConPTY 1.25, MIT, © Microsoft Corporation, вшит в exe.
