@@ -1,0 +1,1 @@
+Microsoft.Windows.Console.ConPTY 1.25.261218001, NuGet, MIT, (c) Microsoft Corporation, https://github.com/microsoft/terminal
