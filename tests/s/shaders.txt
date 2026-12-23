@@ -1,0 +1,16 @@
+run "C:\Program Files\Git\bin\bash.exe" -c "dd if=/c/Users/User/Desktop/Iskra/out/demo.txt bs=4096 2>/dev/null; sleep 40"
+waitfor КОНЕЦ
+set shaders crt.hlsl
+expect errors {}
+wait 200
+shot out/s-crt.png
+set shaders bloom.hlsl,grain.hlsl
+expect errors {}
+wait 200
+shot out/s-bloom.png
+set shaders cursor-spark.glsl
+expect errors {}
+text x
+wait 60
+shot out/s-spark.png
+set shaders 

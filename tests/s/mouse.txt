@@ -1,0 +1,25 @@
+run "C:\Program Files\Git\bin\bash.exe" -c "printf 'alpha beta gamma\r\nsecond line https://example.com/a?b=1. end\r\nREADY'; sleep 40"
+waitfor READY
+down 11 57
+move 60 57
+up 60 57
+do copy
+print clip
+down 11 57
+up 11 57
+down 60 57
+up 60 57
+down 60 57
+up 60 57
+do copy
+expect clip alpha
+wait 500
+down 11 57
+move 60 76
+shot out/m-sel.png
+up 60 76
+do copy
+print clip
+mods ctrl
+click 200 76
+print asks

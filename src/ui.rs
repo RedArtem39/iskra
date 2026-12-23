@@ -390,7 +390,7 @@ impl App {
                     let d = self.px(if grab || self.over(area) { 16.0 } else { 14.0 });
                     l.round(Rect::new(tr.x + tr.w * k - d / 2.0, yc - d / 2.0, d, d), d / 2.0, p.accent);
                     self.hot.push((area, Hot::Slider(i)));
-                    self.field(l, i, Rect::new(right - vw, yc - self.px(13.0), vw, self.px(26.0)), &number(n as f32, unit), "");
+                    self.field(l, i, Rect::new(right - vw, yc - self.px(13.0), vw, self.px(26.0)), &if it.key == "corner_radius" && n < 0.0 { "авто".into() } else { number(n as f32, unit) }, "");
                 }
                 Kind::Choice(o) => {
                     let Val::S(s) = v else { unreachable!() };
@@ -417,7 +417,7 @@ impl App {
                     let auto = match it.key { "background" => self.theme.bg, "foreground" => self.theme.fg, "cursor_color" => self.theme.cursor, "selection_color" => self.theme.selection, "accent" => self.theme.colors[4], _ => 0x808080 };
                     let c = hex(&s).unwrap_or(auto);
                     let fw = self.px(92.0);
-                    self.field(l, i, Rect::new(right - fw, yc - self.px(13.0), fw, self.px(26.0)), &s, "из темы");
+                    self.field(l, i, Rect::new(right - fw, yc - self.px(13.0), fw, self.px(26.0)), &s, if it.key == "border_color" { "системный" } else { "из темы" });
                     let q = Rect::new(right - fw - self.px(34.0), yc - self.px(13.0), self.px(26.0), self.px(26.0));
                     l.round(q, self.px(6.0), rgba(c, 1.0));
                     l.corners(q, [self.px(6.0); 4], self.dpi.round(), [p.fg[0], p.fg[1], p.fg[2], 0.3]);

@@ -160,7 +160,7 @@ impl App {
         self.shader_errors.clear();
         self.posts.clear();
         for n in &self.cfg.shaders {
-            let r = std::fs::read_to_string(config::dir().join("shaders").join(n)).map_err(|e| e.to_string()).and_then(|s| self.gfx.post(n, &s));
+            let r = std::fs::read_to_string(config::dir().join("shaders").join(n)).map_err(|e| e.to_string()).and_then(|s| self.gfx.post(&s));
             match r { Ok(p) => self.posts.push(p), Err(e) => { self.shader_errors.insert(n.clone(), e); } }
         }
         self.dirty = true;
@@ -702,7 +702,7 @@ impl App {
             let f = 0.16f32.min(p / 4.0);
             let half = p / 2.0;
             let a = if t < half - f { 1.0 } else if t < half { (half - t) / f } else if t < p - f { 0.0 } else { (t - p + f) / f };
-            let wait = if t < half - f { half - f - t } else if t >= half && t < p - f { p - f - t } else { 0.0 };
+            let wait = if t < half - f { half - f - t } else if t >= half && t < p - f { p - f - t } else { 0.015 }; // само угасание идёт на 60 кадрах
             return (a * a * (3.0 - 2.0 * a), Some(Duration::from_secs_f32(wait)));
         }
         (if t < p / 2.0 { 1.0 } else { 0.0 }, Some(Duration::from_secs_f32(p / 2.0 - t % (p / 2.0) + 0.001)))

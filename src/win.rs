@@ -410,7 +410,10 @@ pub fn run(cfg: Config, bad: Vec<String>, command: Option<String>, dir: Option<S
         let icon = LoadIconW(Some(inst.into()), PCWSTR(1 as _)).unwrap_or_default();
         let c = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst.into(), lpszClassName: w!("Iskra"), hIcon: icon, hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() };
         RegisterClassW(&c);
-        let h = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_ACCEPTFILES, w!("Iskra"), w!("Iskra"), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1100, 700, None, None, Some(inst.into()), None)?;
+        // Для проверок: за краем экрана, без фокуса, мышь проходит насквозь
+        let test = std::env::var_os("ISKRA_TEST_WINDOW").is_some();
+        let ex = if test { WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT } else { WS_EX_ACCEPTFILES };
+        let h = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | ex, w!("Iskra"), w!("Iskra"), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1100, 700, None, None, Some(inst.into()), None)?;
         let dpi = GetDpiForWindow(h) as f32 / 96.0;
         let (cols, rows) = (cfg.start_cols, cfg.start_rows);
         let mut a = Box::new(App::new(Some(h), cfg, 1100, 700, dpi)?);
@@ -427,7 +430,8 @@ pub fn run(cfg: Config, bad: Vec<String>, command: Option<String>, dir: Option<S
         let mut r = RECT::default();
         let _ = GetWindowRect(h, &mut r);
         let (ww, wh) = (cw + 2 * side, ch + side);
-        let _ = SetWindowPos(h, None, r.left.min(work.right - ww).max(work.left - side), r.top.min(work.bottom - wh).max(work.top), ww, wh, SWP_NOZORDER | SWP_FRAMECHANGED | SWP_NOACTIVATE);
+        let at = if test { (-9000, -9000) } else { (r.left.min(work.right - ww).max(work.left - side), r.top.min(work.bottom - wh).max(work.top)) };
+        let _ = SetWindowPos(h, None, at.0, at.1, ww, wh, SWP_NOZORDER | SWP_FRAMECHANGED | SWP_NOACTIVATE);
         match command {
             Some(c) => a.open(crate::config::Profile { name: c.clone(), command: c, dir: String::new() }, dir),
             None if dir.is_some() => { let p = a.profiles.iter().find(|p| p.name == a.cfg.profile).or(a.profiles.first()).cloned(); if let Some(p) = p { a.open(p, dir); } }
@@ -435,8 +439,8 @@ pub fn run(cfg: Config, bad: Vec<String>, command: Option<String>, dir: Option<S
         }
         look(h, &mut a);
         frame(h);
-        let _ = ShowWindow(h, SW_SHOW);
-        let _ = SetForegroundWindow(h);
+        let _ = ShowWindow(h, if test { SW_SHOWNOACTIVATE } else { SW_SHOW });
+        if !test { let _ = SetForegroundWindow(h); }
         SetTimer(Some(h), 1, 1000, None);
         let bar: Option<ITaskbarList3> = CoCreateInstance(&TaskbarList, None, CLSCTX_INPROC_SERVER).ok();
         let mut title = String::new();

@@ -1,0 +1,30 @@
+set shaders cursor-spark.glsl
+run C:\Windows\System32\cmd.exe /q /k prompt $G
+waitfor >
+type echo spark
+wait 70
+shot out/v-spark.png
+set shaders 
+do settings
+wait 300
+hit Nav(1)
+wait 400
+do settings
+wait 400
+do settings
+wait 400
+do settings
+wait 400
+expect panel false
+key enter
+waitfor spark
+type echo one
+down 11 57
+move 60 57
+up 60 57
+do select_all
+do copy
+do paste
+wait 100
+shot out/v-paste.png
+hit PasteNo

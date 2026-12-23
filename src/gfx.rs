@@ -72,7 +72,7 @@ impl List {
 
 struct Target { srv: ID3D11ShaderResourceView, rtv: ID3D11RenderTargetView, w: u32, h: u32 }
 struct Slot { x: u16, y: u16, w: u16, h: u16, ox: i16, oy: i16, color: bool }
-pub struct Post { pub name: String, ps: ID3D11PixelShader }
+pub struct Post { ps: ID3D11PixelShader }
 
 /// То, что видят пользовательские шейдеры. Первые три поля в раскладке Windows Terminal.
 #[repr(C)]
@@ -254,12 +254,12 @@ impl Gfx {
         Ok(Target { srv, rtv: rtv.unwrap(), w: w.max(1), h: h.max(1) })
     }
     /// Файл .hlsl в формате Windows Terminal или GLSL с mainImage.
-    pub fn post(&self, name: &str, src: &str) -> std::result::Result<Post, String> {
+    pub fn post(&self, src: &str) -> std::result::Result<Post, String> {
         let hlsl = if src.contains("mainImage") { glsl(src)? } else { src.to_string() };
         let code = compile(&hlsl, s!("main"), s!("ps_5_0"))?;
         let mut ps = None;
         unsafe { self.dev.CreatePixelShader(&code, None, Some(&mut ps)).map_err(|e| e.message())?; }
-        Ok(Post { name: name.into(), ps: ps.unwrap() })
+        Ok(Post { ps: ps.unwrap() })
     }
 
     pub fn glyph(&mut self, l: &mut List, f: &Fonts, k: GlyphKey, x: f32, y: f32, c: Rgba) {
@@ -472,8 +472,8 @@ mod tests {
         let mut g = Gfx::new(None, 64, 32).unwrap();
         let mut l = List::new();
         l.rect(Rect::new(0.0, 0.0, 32.0, 32.0), [1.0, 0.0, 0.0, 1.0]);
-        let inv = g.post("inv", "Texture2D t:register(t0);SamplerState s:register(s0);cbuffer P:register(b0){float Time;float Scale;float2 Resolution;float4 Background;};float4 main(float4 p:SV_POSITION,float2 uv:TEXCOORD):SV_TARGET{float4 c=t.Sample(s,uv);return float4(1-c.rgb,1);}").unwrap();
-        let toy = g.post("toy", "void mainImage(out vec4 c, in vec2 p){ vec2 uv = p / iResolution.xy; c = texture(iChannel0, uv); c.b = fract(iTime); if (uv.x > .5) c = vec4(0.,1.,0.,1.); }").unwrap();
+        let inv = g.post("Texture2D t:register(t0);SamplerState s:register(s0);cbuffer P:register(b0){float Time;float Scale;float2 Resolution;float4 Background;};float4 main(float4 p:SV_POSITION,float2 uv:TEXCOORD):SV_TARGET{float4 c=t.Sample(s,uv);return float4(1-c.rgb,1);}").unwrap();
+        let toy = g.post("void mainImage(out vec4 c, in vec2 p){ vec2 uv = p / iResolution.xy; c = texture(iChannel0, uv); c.b = fract(iTime); if (uv.x > .5) c = vec4(0.,1.,0.,1.); }").unwrap();
         let p = PostParams { time: 2.6, resolution: [64.0, 32.0], ..Default::default() };
         let at = |g: &Gfx, x: usize| { let (w, _, v) = g.pixels().unwrap(); let i = (16 * w as usize + x) * 4; [v[i + 2], v[i + 1], v[i], v[i + 3]] };
         g.render(&l, &List::new(), &[], &p).unwrap();
@@ -501,8 +501,8 @@ mod tests {
     }
     #[test] fn shader_errors_have_lines() {
         let g = Gfx::new(None, 8, 8).unwrap();
-        let e = g.post("bad", "void mainImage(out vec4 c, in vec2 p){\n c = vec4(1.0);\n c = oops;\n}").err().unwrap();
+        let e = g.post("void mainImage(out vec4 c, in vec2 p){\n c = vec4(1.0);\n c = oops;\n}").err().unwrap();
         assert!(e.contains("строка 3"), "{e}");
-        assert!(g.post("bad", "float4 main():SV_TARGET{return x;}").is_err());
+        assert!(g.post("float4 main():SV_TARGET{return x;}").is_err());
     }
 }

@@ -1,0 +1,15 @@
+run "C:\Program Files\Git\bin\bash.exe" -c "cd /c/Users/User/Desktop/Iskra; vim -u NONE -N -n src/gfx.rs; echo ВЫШЛИ; sleep 20"
+waitfor DirectComposition
+expect alt true
+type 50G
+wait 200
+type ihello
+wait 300
+size 900 600
+wait 500
+shot out/v-vim.png
+key escape
+type :q!
+key enter
+waitfor ВЫШЛИ
+expect alt false

@@ -61,14 +61,14 @@ settings! {
     "Окно" {
         opacity: f32 = 0.85, "Непрозрачность", sl(0.0, 1.0, 0.01, "%");
         opacity_inactive: f32 = 1.0, "Без фокуса умножить на", sl(0.2, 1.0, 0.01, "%");
-        opaque_cells: bool = true, "Цветной фон клеток непрозрачный", Kind::Toggle;
+        opaque_cells: bool = true, "Плотный фон клеток", Kind::Toggle;
         blur: String = "kawase", "Блюр под окном", Kind::Choice(&[("off", "Нет"), ("kawase", "Dual Kawase"), ("acrylic", "Акрил")]);
         blur_radius: f32 = 60.0, "Радиус блюра", sl(4.0, 200.0, 2.0, " px");
         blur_saturation: f32 = 1.2, "Насыщенность блюра", sl(0.1, 3.0, 0.05, "×");
         blur_grain: f32 = 0.0, "Зерно", sl(0.0, 0.2, 0.005, "");
         padding_x: f32 = 10.0, "Отступ по бокам", sl(0.0, 80.0, 1.0, " px");
         padding_y: f32 = 8.0, "Отступ сверху и снизу", sl(0.0, 80.0, 1.0, " px");
-        corner_radius: f32 = -1.0, "Скругление (dwmx), -1 = как в системе", sl(-1.0, 40.0, 1.0, " px");
+        corner_radius: f32 = -1.0, "Скругление (dwmx)", sl(-1.0, 40.0, 1.0, " px");
         border_color: String = "", "Цвет рамки", Kind::Color;
         start_cols: f32 = 120.0, "Столбцов при запуске", sl(40.0, 300.0, 1.0, "");
         start_rows: f32 = 32.0, "Строк при запуске", sl(10.0, 100.0, 1.0, "");

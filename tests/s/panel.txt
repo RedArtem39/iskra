@@ -1,0 +1,40 @@
+run "C:\Program Files\Git\bin\bash.exe" -c "dd if=/c/Users/User/Desktop/Iskra/out/demo.txt bs=4096 2>/dev/null; sleep 60"
+waitfor КОНЕЦ
+do settings
+wait 400
+hit Toggle(5)
+expect ligatures false
+hit Theme("Gruvbox Dark")
+expect theme Gruvbox Dark
+hit Text(1)
+type 15
+key enter
+expect font_size 15
+hit Reset(1)
+expect font_size 12
+hit FontList
+wait 200
+shot out/p-font.png
+hit Font("Consolas")
+expect font Consolas
+hit FontList
+hit Nav(2)
+wait 500
+shot out/p-win.png
+hit Nav(4)
+wait 500
+hit Choice(@tab_style, 1)
+shot out/p-tabs.png
+set tab_style slant
+do new_tab
+wait 400
+shot out/p-slant.png
+hit Nav(7)
+wait 500
+shot out/p-shaders.png
+hit Shader("crt.hlsl")
+expect shaders crt.hlsl
+hit PanelClose
+wait 400
+expect panel false
+wait 500

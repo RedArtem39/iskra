@@ -1,0 +1,8 @@
+run C:\Windows\System32\cmd.exe /q /k prompt $G
+waitfor >
+feed out/big.txt
+bench
+run python -c "import sys,time;d=open(r'C:\Users\User\Desktop\Iskra\out\mid.txt','rb').read();[sys.stdout.buffer.write(d[i:i+65536]) for i in range(0,len(d),65536)];sys.stdout.buffer.flush();print('END');time.sleep(40)"
+timefor END
+run "C:\Program Files\Git\bin\bash.exe" -c "cat /c/Users/User/Desktop/Iskra/out/mid.txt | head -c 3000000; echo END; sleep 40"
+timefor END
