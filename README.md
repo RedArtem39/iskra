@@ -76,3 +76,8 @@ cargo build --release
 ## Чужое
 
 `third_party/conpty`: Microsoft ConPTY 1.25, MIT, © Microsoft Corporation, вшит в exe.
+
+## Лицензия
+
+GPL-2.0-or-later: GNU GPL версии 2 или, по вашему выбору, любой более поздней. Текст в [LICENSE](LICENSE). © 2026 RedArtem39.
+На `third_party/conpty` действует MIT.

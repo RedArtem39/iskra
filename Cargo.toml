@@ -2,6 +2,8 @@
 name = "iskra"
 version = "0.1.0"
 edition = "2024"
+license = "GPL-2.0-or-later"
+repository = "https://github.com/RedArtem39/iskra"
 description = "Терминал для Windows: свой VT-парсер, рендер на D3D11, картинки, шейдеры, dual Kawase"
 default-run = "iskra"
 
