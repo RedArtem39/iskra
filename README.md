@@ -45,7 +45,7 @@ cargo build --release
 ## Шейдеры
 
 Лежат в `%APPDATA%\Iskra\shaders`, рядом папка `themes` для тем kitty (`*.conf`). Включённый шейдер перечитывается после сохранения.
-В комплекте: `crt`, `bloom`, `grain`, `cursor-spark`, `cursor-comet`, `cursor-ripple`, `mouse-trail`, `mouse-click`, `snow`, `rain-glass`, `aurora`, `vhs`, `phosphor`.
+В комплекте: `crt`, `bloom`, `grain`, `cursor-spark`, `cursor-comet`, `cursor-ripple`, `mouse-trail`, `mouse-click`, `snow`, `rain-glass`, `aurora` (и `aurora-maple`, `-amber`, `-rose`, `-ice`), `vhs`, `phosphor`.
 
 ![Хвост за мышью](docs/mouse-trail.png)
 

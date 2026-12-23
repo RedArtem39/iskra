@@ -25,6 +25,10 @@ pub static SHADERS: &[(&str, &str)] = &[
     ("snow.glsl", include_str!("../assets/shaders/snow.glsl")),
     ("rain-glass.glsl", include_str!("../assets/shaders/rain-glass.glsl")),
     ("aurora.hlsl", include_str!("../assets/shaders/aurora.hlsl")),
+    ("aurora-maple.hlsl", include_str!("../assets/shaders/aurora-maple.hlsl")),
+    ("aurora-amber.hlsl", include_str!("../assets/shaders/aurora-amber.hlsl")),
+    ("aurora-rose.hlsl", include_str!("../assets/shaders/aurora-rose.hlsl")),
+    ("aurora-ice.hlsl", include_str!("../assets/shaders/aurora-ice.hlsl")),
     ("vhs.hlsl", include_str!("../assets/shaders/vhs.hlsl")),
     ("phosphor.hlsl", include_str!("../assets/shaders/phosphor.hlsl")),
 ];
