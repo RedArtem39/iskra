@@ -22,7 +22,7 @@ pub struct Pty {
     con: HPCON,
     pub process: Handle,
     pub output: Handle,
-    writer: std::sync::mpsc::Sender<Vec<u8>>,
+    pub writer: std::sync::mpsc::Sender<Vec<u8>>,
     size: (i16, i16),
 }
 

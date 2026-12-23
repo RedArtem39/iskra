@@ -97,6 +97,8 @@ pub struct Term {
     pub events: Vec<Event>,
     pub cwd: Option<String>,
     pub version: u64,
+    /// Куда отвечать на запросы программы.
+    pub writer: Option<std::sync::mpsc::Sender<Vec<u8>>>,
 }
 
 fn rgb_text(c: u32) -> String {
@@ -130,7 +132,7 @@ impl Term {
         Term {
             cols, rows, main: Screen::new(cols, rows), alt: None, history, pen: Cell::default(), modes: Modes { alt_scroll: true, ..Default::default() },
             tabs: (0..cols).map(|i| i % 8 == 0).collect(), gl: 0, sets: [b'B'; 4], last: ' ', clusters: vec![], cluster_ids: HashMap::new(),
-            links: vec![], kitty: Kitty::default(), palette: HashMap::new(), theme: vec![], cursor: None, sync: None, reply: vec![], events: vec![], cwd: None, version: 0,
+            links: vec![], kitty: Kitty::default(), palette: HashMap::new(), theme: vec![], cursor: None, sync: None, reply: vec![], events: vec![], cwd: None, version: 0, writer: None,
         }
     }
     pub fn is_alt(&self) -> bool { self.alt.is_some() }
@@ -367,6 +369,7 @@ impl Term {
         n.modes.win32_input = self.modes.win32_input;
         n.modes.focus = self.modes.focus;
         n.version = self.version;
+        n.writer = self.writer.take();
         n.main.base = self.main.base + self.main.lines.len() as i64;
         *self = n;
     }
