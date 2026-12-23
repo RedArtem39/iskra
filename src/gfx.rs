@@ -499,6 +499,19 @@ mod tests {
         println!("ширина перехода {width:?}");
         assert!(width.windows(2).all(|w| w[1] > w[0]), "{width:?}");
     }
+    #[test] fn samples_compile_and_stay_transparent() {
+        let mut g = Gfx::new(None, 400, 300).unwrap();
+        let mut l = List::new();
+        l.rect(Rect::new(0.0, 0.0, 400.0, 300.0), [0.1, 0.1, 0.15, 0.4]);
+        for (n, s) in crate::SHADERS {
+            let post = g.post(s).unwrap_or_else(|e| panic!("{n}: {e}"));
+            let p = PostParams { time: 5.0, scale: 1.0, resolution: [400.0, 300.0], cursor: [200.0, 100.0, 2.0, 20.0], prev_cursor: [50.0, 100.0, 2.0, 20.0], cursor_color: [1.0; 4], cursor_time: 1.0, ..Default::default() };
+            g.render(&l, &List::new(), &[post], &p).unwrap();
+            let v = g.pixels().unwrap().2;
+            let a = v.chunks_exact(4).map(|p| p[3] as f32).sum::<f32>() / (400.0 * 300.0) / 255.0;
+            assert!((0.3..0.62).contains(&a), "{n}: средняя альфа {a}");
+        }
+    }
     #[test] fn shader_errors_have_lines() {
         let g = Gfx::new(None, 8, 8).unwrap();
         let e = g.post("void mainImage(out vec4 c, in vec2 p){\n c = vec4(1.0);\n c = oops;\n}").err().unwrap();

@@ -1,0 +1,11 @@
+size 1000 400
+run "C:\Program Files\Git\bin\bash.exe" -c "head -c 1500 /c/Users/User/Desktop/Iskra/src/vt.rs; printf '\033[3;5H'; sleep 20"
+waitfor last_mut
+set shaders cursor-comet.glsl
+expect errors {}
+wait 900
+feed tests/s/jump.seq
+wait 60
+shot out/j-cursor-comet-1.png
+wait 90
+shot out/j-cursor-comet-2.png

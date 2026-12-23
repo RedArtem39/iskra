@@ -717,6 +717,12 @@ impl App {
         self.paste_ask.is_some() || self.menu.is_some()
     }
 }
+impl App {
+    /// Новые файлы в папке появляются в открытых настройках сами.
+    pub fn refresh_shaders(&mut self) {
+        if self.panel.open { let v = shader_files(); if v != self.panel.shaders { self.panel.shaders = v; self.dirty = true; } }
+    }
+}
 pub fn shader_files() -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir(config::dir().join("shaders")).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| [".hlsl", ".glsl", ".frag"].iter().any(|e| n.ends_with(e))).collect();
     v.sort();

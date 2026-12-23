@@ -340,6 +340,7 @@ fn watch(h: HWND, a: &mut App) {
             if old.len() == now.len() && old[1..] != now[1..] { a.load_shaders(); }
         }
     }
+    a.refresh_shaders();
     if dwmx_live() != a.live_blur { look(h, a); }
 }
 /// Клавиша вместе с символами, которые дала раскладка: ConPTY нужны они в одном событии.
