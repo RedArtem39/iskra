@@ -51,6 +51,10 @@ bare=len(sys.argv)>2 and 'never' in sys.argv[2]
 if bare:
     g=[hit(x,18) for x in (12,20,30,60,mid,cr.right-120,cr.right-70,cr.right-20)]+[hit(mid,1),hit(1,300)]
     ok(f'без полосы первая строка вся наша {g}',g==[1]*8+[12,10])
+    ok(f'поле над текстом тоже текст {hit(mid,5)}',hit(mid,5)==1)
+    u.PostMessageW(h,0x200,0,(5<<16)|(cr.right-60)); time.sleep(.5)
+    z=[hit(cr.right-x,20) for x in (145,110,66,25)]; ok(f'панелька у края: ручка, свернуть, развернуть, закрыть {z}',z==[2,1,9,1])
+    u.PostMessageW(h,0x200,0,(200<<16)|100); time.sleep(.5); ok('панелька ушла',hit(cr.right-66,20)==1)
     ok('системных кнопок нет',not u.GetWindowLongW(h,-16)&0x80000)
 else: g=[hit(mid,20),hit(cr.right+8-46-20,20),hit(mid,1),hit(mid,300),hit(1,300)]
 if not bare: ok(f'зоны окна {g}',g==[2,9,12,1,10])

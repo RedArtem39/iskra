@@ -82,6 +82,8 @@ pub struct App {
     click: (Instant, f32, f32, u8),
     pub hot: Vec<(Rect, Hot)>,
     pub panel: Panel,
+    pub island: f32, // выезд кнопок окна без полосы вкладок
+    select_step: Instant,
     pub menu: Option<f32>, // раскрытие меню 0..1
     pub search: Option<Search>,
     pub paste_ask: Option<String>,
@@ -126,7 +128,7 @@ impl App {
         let now = Instant::now();
         let mut a = App {
             hwnd, gfx, fonts, ui_cache: HashMap::new(), theme: themes[0].clone(), themes, cfg, tabs: vec![], active: 0, size: (w as f32, h as f32), dpi, focused: true, maximized: false, fullscreen: false,
-            live_blur: false, origin: (0.0, 0.0), mouse: (-1.0, -1.0), mods: Mods::default(), drag: Drag::None, click: (now, 0.0, 0.0, 0), hot: vec![], panel: Panel::default(), menu: None, search: None, paste_ask: None,
+            live_blur: false, origin: (0.0, 0.0), mouse: (-1.0, -1.0), mods: Mods::default(), drag: Drag::None, click: (now, 0.0, 0.0, 0), hot: vec![], panel: Panel::default(), island: 0.0, select_step: now, menu: None, search: None, paste_ask: None,
             asks: vec![], profiles: vec![], posts: vec![], shader_errors: HashMap::new(), notes: vec![], dirty: true, animating: false, last: now, start: now, activity: now, flash: None, scroll_seen: now - Duration::from_secs(9),
             corners: None, cursor_now: [0.0; 4], cursor_prev: [0.0; 4], cursor_at: 0.0, frames: 0, hover_link: None, clip: None, save_at: None, image_key: Default::default(), wall_key: Default::default(), wallpaper_path: String::new(), report_cell: (0, 0), wheel: 0.0,
         };
@@ -287,7 +289,7 @@ impl App {
         let m = t.sh.lock();
         let (cw, ch) = (self.fonts.cell.0 as f32, self.fonts.cell.1 as f32);
         let fx = ((x - r.x) / cw).max(0.0);
-        let line = m.screen_top() as f32 as f64 as i64 + ((y - r.y) / ch - t.pos).floor() as i64;
+        let line = m.screen_top() + ((((y - r.y) / ch).clamp(0.0, m.rows as f32 - 0.01)) - t.pos).floor() as i64;
         (line.clamp(m.screen().base, m.screen_top() + m.rows as i64 - 1), (fx as usize).min(m.cols - 1), fx.fract() > 0.5 || fx >= m.cols as f32)
     }
 
@@ -766,6 +768,20 @@ impl App {
     fn draw_term(&mut self, l: &mut List, dt: f32) {
         self.find();
         let area = self.term_rect(self.tabs.len());
+        // Выделение, вытянутое за край, прокручивает историю
+        if self.drag == Drag::Select {
+            let y = self.mouse.1;
+            let d = if y < area.y { 1.0 } else if y > area.y + area.h { -1.0 } else { 0.0 };
+            if d != 0.0 {
+                if self.select_step.elapsed() > Duration::from_millis(35) {
+                    self.select_step = Instant::now();
+                    self.scroll_by(d);
+                    let (l, c, right) = self.cell_at(self.mouse.0, y);
+                    if let Some(s) = &mut self.tabs[self.active].sel { s.b = (l, c + right as usize); }
+                }
+                self.animating = true;
+            }
+        }
         let (cw, ch) = (self.fonts.cell.0 as f32, self.fonts.cell.1 as f32);
         let (blink, _) = self.blink();
         let anim = self.cfg.animations;

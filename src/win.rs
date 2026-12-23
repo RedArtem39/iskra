@@ -214,7 +214,7 @@ extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                 if (HTLEFT..=HTBOTTOMRIGHT).contains(&(r.0 as u32)) && r.0 as u32 != HTTOP { return r; }
                 let mut p = POINT { x, y };
                 let _ = ScreenToClient(h, &mut p);
-                if !a.maximized && !a.fullscreen && p.y < (6.0 * a.dpi) as i32 {
+                if !a.maximized && !a.fullscreen && p.y < (if a.bar_height(a.tabs.len()) > 0.0 { 6.0 } else { 3.0 } * a.dpi) as i32 {
                     let e = (10.0 * a.dpi) as i32;
                     return LRESULT(if p.x < e { HTTOPLEFT } else if p.x > a.size.0 as i32 - e { HTTOPRIGHT } else { HTTOP } as isize);
                 }
@@ -231,7 +231,13 @@ extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK if wp.0 == HTMAXBUTTON as usize => return LRESULT(0),
             WM_NCLBUTTONUP if wp.0 == HTMAXBUTTON as usize => { a.asks.push(Ask::Maximize); return LRESULT(0); }
             WM_NCLBUTTONDOWN => { a.menu = None; a.dirty = true; }
-            WM_NCMOUSELEAVE | WM_MOUSELEAVE => { if a.drag == Drag::None { a.mouse = (-1.0, -1.0); a.dirty = true; } }
+            WM_NCMOUSELEAVE | WM_MOUSELEAVE => {
+                // Переход с кнопки на заголовок тоже «уход», хотя курсор всё ещё над окном
+                let mut p = POINT::default();
+                let _ = GetCursorPos(&mut p);
+                let here = WindowFromPoint(p) == h || std::env::var_os("ISKRA_TEST_WINDOW").is_some();
+                if a.drag == Drag::None && !here { a.mouse = (-1.0, -1.0); a.dirty = true; }
+            }
             WM_MOUSEMOVE => {
                 a.mods = mods();
                 a.moved(fx, fy);

@@ -1,0 +1,26 @@
+set tab_bar multiple
+run C:\Windows\System32\cmd.exe /q /k prompt $G
+waitfor >
+type for /l %i in (1,1,99) do @echo line%i
+key enter
+waitfor line99
+wait 200
+# начали выше текста: выделяется первая строка, а не история
+down 11 5
+move 400 5
+up 400 5
+print clip
+do copy
+print clip
+# тянем за верх: история прокручивается
+down 60 300
+move 11 -30
+wait 500
+up 11 -30
+print scroll
+do bottom
+move 1150 4
+wait 400
+shot out/bare.png
+hit Close
+print asks

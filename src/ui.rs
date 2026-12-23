@@ -109,7 +109,7 @@ impl App {
         let h = self.bar_height(self.tabs.len());
         let w = self.size.0;
         if h == 0.0 {
-            if !self.fullscreen { self.hot.push((Rect::new(0.0, 0.0, w, self.px(self.cfg.padding_y.min(8.0))), Hot::Bar)); }
+            self.draw_island(l, dt);
             return;
         }
         let bar = Rect::new(0.0, 0.0, w, h);
@@ -199,6 +199,26 @@ impl App {
                 self.icon(l, c, r, 10.0, if o && hot == Hot::Close { [1.0; 4] } else if self.focused { p.fg } else { p.dim });
                 self.hot.push((r, hot));
             }
+        }
+    }
+    /// Полосы вкладок нет: кнопки и ручка для перетаскивания выезжают, когда мышь у правого верхнего края.
+    fn draw_island(&mut self, l: &mut List, dt: f32) {
+        let (bw, h) = (self.px(40.0), self.px(32.0));
+        let full = Rect::new(self.size.0 - bw * 4.0 - self.px(6.0), 0.0, bw * 4.0 + self.px(6.0), h + self.px(6.0));
+        let (x, y) = self.mouse;
+        let near = full.has(x, y) && (self.island > 0.5 || y < self.px(self.cfg.padding_y.clamp(4.0, 8.0)));
+        let show = near && self.drag == Drag::None && !self.fullscreen && self.cfg.window_buttons && self.paste_ask.is_none();
+        self.island = self.anim(self.island, show as u32 as f32, dt);
+        if self.island < 0.01 { self.island = 0.0; return; }
+        let p = self.pal();
+        let r = Rect::new(full.x, self.px(6.0) - (1.0 - self.island) * (h + self.px(12.0)), bw * 4.0, h);
+        self.card(l, r);
+        if !show { return; }
+        self.hot.push((full, Hot::Bar));
+        for i in 0..3 { l.round(Rect::new(r.x + bw / 2.0 - self.px(8.0), r.y + h / 2.0 + self.px(4.0 * i as f32 - 5.0), self.px(16.0), self.px(1.5)), 1.0, p.dim); }
+        for (i, (c, hot)) in [('\u{e921}', Hot::Minimize), (if self.maximized { '\u{e923}' } else { '\u{e922}' }, Hot::Maximize), ('\u{e8bb}', Hot::Close)].into_iter().enumerate() {
+            let q = Rect::new(r.x + bw * (i + 1) as f32, r.y, bw, h);
+            self.icon_button(l, c, q.inset(self.px(3.0)), 10.0, hot);
         }
     }
     fn draw_menu(&mut self, l: &mut List, dt: f32) {
