@@ -109,7 +109,7 @@ impl App {
         let h = self.bar_height(self.tabs.len());
         let w = self.size.0;
         if h == 0.0 {
-            if !self.fullscreen { self.hot.push((Rect::new(0.0, 0.0, w, self.px(8.0)), Hot::Bar)); }
+            if !self.fullscreen { self.hot.push((Rect::new(0.0, 0.0, w, self.px(self.cfg.padding_y.min(8.0))), Hot::Bar)); }
             return;
         }
         let bar = Rect::new(0.0, 0.0, w, h);

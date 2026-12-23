@@ -23,3 +23,11 @@ print clip
 mods ctrl
 click 200 76
 print asks
+mods 
+set tab_bar never
+wait 100
+down 11 17
+move 60 17
+up 60 17
+do copy
+expect clip alpha

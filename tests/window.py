@@ -47,8 +47,13 @@ time.sleep(.5); b=size(); ok(f'размер {a} -> {b}',b[0]<a[0] and b[1]<a[1])
 cr=W.RECT(); u.GetClientRect(h,C.byref(cr)); pt=lambda x,y:(((-9000+y)&0xffff)<<16)|((-9000+x)&0xffff)
 wr=W.RECT(); u.GetWindowRect(h,C.byref(wr)); mid=(wr.right-wr.left)//2
 hit=lambda x,y:u.SendMessageW(h,0x84,0,pt(x,y))
-g=[hit(mid,20),hit(cr.right+8-46-20,20),hit(mid,1),hit(mid,300),hit(1,300)]
-ok(f'зоны окна {g}',g==[2,9,12,1,10])
+bare=len(sys.argv)>2 and 'never' in sys.argv[2]
+if bare:
+    g=[hit(x,18) for x in (12,20,30,60,mid,cr.right-120,cr.right-70,cr.right-20)]+[hit(mid,1),hit(1,300)]
+    ok(f'без полосы первая строка вся наша {g}',g==[1]*8+[12,10])
+    ok('системных кнопок нет',not u.GetWindowLongW(h,-16)&0x80000)
+else: g=[hit(mid,20),hit(cr.right+8-46-20,20),hit(mid,1),hit(mid,300),hit(1,300)]
+if not bare: ok(f'зоны окна {g}',g==[2,9,12,1,10])
 class FT(C.Structure): _fields_=[('l',W.DWORD),('h',W.DWORD)]
 def cpu():
     v=[FT() for _ in range(4)]; k.GetProcessTimes(W.HANDLE(int(p._handle)),*[C.byref(x) for x in v]); return sum((x.h<<32|x.l)/1e7 for x in v[2:])

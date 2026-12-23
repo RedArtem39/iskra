@@ -210,7 +210,8 @@ extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             }
             WM_NCHITTEST => {
                 let r = DefWindowProcW(h, m, wp, lp);
-                if !matches!(r.0 as u32, HTCLIENT | HTCAPTION | HTTOP) { return r; }
+                // От системы берём только края для растягивания, её заголовок и кнопки нам не нужны
+                if (HTLEFT..=HTBOTTOMRIGHT).contains(&(r.0 as u32)) && r.0 as u32 != HTTOP { return r; }
                 let mut p = POINT { x, y };
                 let _ = ScreenToClient(h, &mut p);
                 if !a.maximized && !a.fullscreen && p.y < (6.0 * a.dpi) as i32 {
@@ -344,7 +345,8 @@ unsafe fn key(m: &MSG) -> bool {
         let ext = m.lParam.0 >> 24 & 1 == 1;
         let up = matches!(m.message, WM_KEYUP | WM_SYSKEYUP);
         a.mods = mods();
-        if a.mods.alt && matches!(vk, 0x73 | 0x20) || vk == VK_PROCESSKEY.0 { let _ = TranslateMessage(m); return false; }
+        if a.mods.alt && vk == 0x73 { if !up { a.asks.push(Ask::Close); } return true; }
+        if a.mods.alt && vk == 0x20 || vk == VK_PROCESSKEY.0 { let _ = TranslateMessage(m); return false; }
         if up {
             a.key_up(vk, scan, LAST_CHAR[(vk & 255) as usize], ext, key_state());
             return true;
@@ -412,8 +414,9 @@ pub fn run(cfg: Config, bad: Vec<String>, command: Option<String>, dir: Option<S
         RegisterClassW(&c);
         // Для проверок: за краем экрана, без фокуса, мышь проходит насквозь
         let test = std::env::var_os("ISKRA_TEST_WINDOW").is_some();
-        let ex = if test { WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT } else { WS_EX_ACCEPTFILES };
-        let h = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | ex, w!("Iskra"), w!("Iskra"), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1100, 700, None, None, Some(inst.into()), None)?;
+        let ex = if test { WS_EX_NOACTIVATE | WS_EX_TRANSPARENT } else { WS_EX_ACCEPTFILES };
+        // Без WS_SYSMENU: иначе DWM рисует под нашим прозрачным окном свои кнопки
+        let h = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | ex, w!("Iskra"), w!("Iskra"), WS_OVERLAPPEDWINDOW & !WS_SYSMENU, CW_USEDEFAULT, CW_USEDEFAULT, 1100, 700, None, None, Some(inst.into()), None)?;
         let dpi = GetDpiForWindow(h) as f32 / 96.0;
         let (cols, rows) = (cfg.start_cols, cfg.start_rows);
         let mut a = Box::new(App::new(Some(h), cfg, 1100, 700, dpi)?);
