@@ -288,7 +288,7 @@ const TEMPLATE: &str = r#"# Iskra. Файл перечитывается сра�
 "#;
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Theme { pub name: String, pub colors: [u32; 16], pub fg: u32, pub bg: u32, pub cursor: u32, pub selection: u32 }
+pub struct Theme { pub name: String, pub colors: [u32; 16], pub fg: u32, pub bg: u32, pub cursor: u32, pub selection: u32, pub own: bool }
 static THEMES: &[(&str, &str)] = &[
     ("Catppuccin Mocha", "45475a f38ba8 a6e3a1 f9e2af 89b4fa f5c2e7 94e2d5 bac2de 585b70 f38ba8 a6e3a1 f9e2af 89b4fa f5c2e7 94e2d5 a6adc8 cdd6f4 1e1e2e f5e0dc 585b70"),
     ("Catppuccin Latte", "5c5f77 d20f39 40a02b df8e1d 1e66f5 ea76cb 179299 acb0be 6c6f85 d20f39 40a02b df8e1d 1e66f5 ea76cb 179299 bcc0cc 4c4f69 eff1f5 dc8a78 acb0be"),
@@ -309,27 +309,77 @@ static THEMES: &[(&str, &str)] = &[
 pub fn themes() -> Vec<Theme> {
     let mut v: Vec<Theme> = THEMES.iter().map(|(n, s)| {
         let c: Vec<u32> = s.split(' ').map(|h| u32::from_str_radix(h, 16).unwrap()).collect();
-        Theme { name: n.to_string(), colors: c[..16].try_into().unwrap(), fg: c[16], bg: c[17], cursor: c[18], selection: c[19] }
+        Theme { name: n.to_string(), colors: c[..16].try_into().unwrap(), fg: c[16], bg: c[17], cursor: c[18], selection: c[19], own: false }
     }).collect();
     let mut own: Vec<_> = std::fs::read_dir(dir().join("themes")).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "conf")).collect();
     own.sort();
     for p in own {
         let Ok(t) = std::fs::read_to_string(&p) else { continue };
-        let mut th = Theme { name: p.file_stem().unwrap_or_default().to_string_lossy().into(), ..v[5].clone() };
-        for l in t.lines() {
-            let mut w = l.split_whitespace();
-            let (Some(k), Some(c)) = (w.next(), w.next().and_then(crate::term::parse_color)) else { continue };
-            match k {
-                "foreground" => th.fg = c, "background" => th.bg = c, "cursor" => th.cursor = c, "selection_background" => th.selection = c,
-                _ => if let Some(n) = k.strip_prefix("color").and_then(|n| n.parse::<usize>().ok()).filter(|&n| n < 16) { th.colors[n] = c; }
-            }
-        }
+        let mut th = Theme { name: p.file_stem().unwrap_or_default().to_string_lossy().into(), own: true, ..v[5].clone() };
+        th.read(&t);
         v.retain(|x| x.name != th.name);
         v.push(th);
     }
     v
 }
+/// Цвета темы по порядку: шестнадцать ANSI, затем эти.
+const EXTRA: [&str; 4] = ["foreground", "background", "cursor", "selection_background"];
+pub fn theme_path(name: &str) -> PathBuf { dir().join("themes").join(format!("{name}.conf")) }
+/// Имя темы становится именем файла.
+pub fn theme_name(s: &str) -> String { s.chars().filter(|c| !c.is_control() && !r#"<>:"/\|?*"#.contains(*c)).take(60).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ").trim_matches('.').trim().into() }
 impl Theme {
+    pub fn color(&mut self, k: usize) -> &mut u32 { match k { 0..16 => &mut self.colors[k], 16 => &mut self.fg, 17 => &mut self.bg, 18 => &mut self.cursor, _ => &mut self.selection } }
+    fn key(k: usize) -> String { if k < 16 { format!("color{k}") } else { EXTRA[k - 16].into() } }
+    /// Строки в формате kitty. Возвращает, сколько цветов нашлось.
+    fn read(&mut self, text: &str) -> usize {
+        let mut n = 0;
+        for l in text.lines() {
+            let mut w = l.split_whitespace();
+            let (Some(key), Some(c)) = (w.next(), w.next().and_then(crate::term::parse_color)) else { continue };
+            if let Some(k) = (0..20).find(|&k| Self::key(k) == key) { *self.color(k) = c; n += 1; }
+        }
+        n
+    }
+    /// Тема из буфера обмена: .conf от kitty или схема Windows Terminal (JSON).
+    pub fn from_text(text: &str, base: &Theme) -> Option<Theme> {
+        let mut t = Theme { name: String::new(), own: true, ..base.clone() };
+        let n = if text.contains('{') {
+            const WT: [&str; 20] = ["black", "red", "green", "yellow", "blue", "purple", "cyan", "white", "brightBlack", "brightRed", "brightGreen", "brightYellow", "brightBlue", "brightPurple", "brightCyan", "brightWhite", "foreground", "background", "cursorColor", "selectionBackground"];
+            let q: Vec<&str> = text.split('"').collect();
+            let mut n = 0;
+            for i in (1..q.len().saturating_sub(2)).step_by(2) {
+                if q[i + 1].trim() != ":" { continue; }
+                if q[i] == "name" { t.name = theme_name(q[i + 2]); }
+                if let (Some(k), Some(c)) = (WT.iter().position(|w| *w == q[i]), crate::term::parse_color(q[i + 2])) { *t.color(k) = c; n += 1; }
+            }
+            n
+        } else {
+            if let Some(l) = text.lines().find_map(|l| l.trim_start_matches(['#', ' ']).strip_prefix("name:")) { t.name = theme_name(l); }
+            t.read(text)
+        };
+        (n >= 8).then_some(t)
+    }
+    /// Меняет в файле темы только свои строки, остальное не трогает.
+    fn patch(&mut self, text: &str) -> String {
+        let mut lines: Vec<String> = text.lines().map(String::from).collect();
+        for k in (16..20).chain(0..16) {
+            let (key, c) = (Self::key(k), *self.color(k));
+            let w = |l: &String| { let mut w = l.split_whitespace(); (w.next() == Some(&key)).then(|| w.next().and_then(crate::term::parse_color)) };
+            match lines.iter().rposition(|l| w(l).is_some()) {
+                Some(i) => if w(&lines[i]) != Some(Some(c)) { lines[i] = format!("{key} #{c:06x}"); },
+                None => lines.push(format!("{key} #{c:06x}")),
+            }
+        }
+        lines.join("\n") + "\n"
+    }
+    pub fn save(&mut self) -> std::io::Result<()> {
+        let p = theme_path(&self.name);
+        std::fs::create_dir_all(p.parent().unwrap())?;
+        let old = std::fs::read_to_string(&p).unwrap_or_default();
+        let tmp = p.with_extension("tmp");
+        std::fs::write(&tmp, self.patch(&old))?;
+        std::fs::rename(tmp, p)
+    }
     /// 256 цветов, затем текст, фон, курсор.
     pub fn table(&self) -> Vec<u32> {
         let mut v = self.colors.to_vec();
@@ -357,6 +407,19 @@ mod tests {
         let t2 = c.patch(&mine);
         assert!(t2.contains("# моё") && t2.contains("opacity = 0.5"));
         assert_eq!(Config::parse(&t2).0, c);
+    }
+    #[test] fn theme_text() {
+        let base = themes()[0].clone();
+        let mut t = Theme { colors: std::array::from_fn(|i| i as u32 * 0x010203), fg: 0xabcdef, bg: 1, cursor: 2, selection: 3, ..base.clone() };
+        let old = "# моя\nfont_size 12\nbackground #ffffff\ncolor1 red\n";
+        let s = t.patch(old);
+        assert!(s.starts_with("# моя\nfont_size 12\nbackground #000001\ncolor1 #010203\n"), "{s}");
+        let r = Theme::from_text(&format!("## name: A/b: c\n{s}"), &base).unwrap();
+        assert_eq!((r.name.as_str(), r.colors, r.fg, r.bg, r.cursor, r.selection), ("Ab c", t.colors, t.fg, t.bg, 2, 3));
+        let wt = r##"{ "name": "Мята", "background": "#101010", "black": "#000000", "red": "#ff0000", "green": "#00ff00", "yellow": "#ffff00", "blue": "#0000ff", "purple":"#ff00ff", "cyan" : "#00ffff", "brightWhite": "#fefefe", "cursorColor": "#123456" }"##;
+        let r = Theme::from_text(wt, &base).unwrap();
+        assert_eq!((r.name.as_str(), r.bg, r.colors[5], r.colors[15], r.cursor, r.fg), ("Мята", 0x101010, 0xff00ff, 0xfefefe, 0x123456, base.fg));
+        assert!(Theme::from_text("привет { \"a\": 1 }", &base).is_none() && Theme::from_text("", &base).is_none());
     }
     #[test] fn profiles_patch() {
         let p = |n: &str, c: &str, d: &str| Profile { name: n.into(), command: c.into(), dir: d.into() };

@@ -113,6 +113,7 @@ pub struct App {
     hover_link: Option<(i64, usize, usize, String)>,
     clip: Option<String>, // буфер обмена для работы без окна
     pub save_at: Option<Instant>,
+    pub theme_unsaved: Option<String>,
     image_key: (String, u32),
     wall_key: (String, u32),
     pub wallpaper_path: String,
@@ -136,7 +137,7 @@ impl App {
             hwnd, gfx, fonts, ui_cache: HashMap::new(), theme: themes[0].clone(), themes, cfg, tabs: vec![], active: 0, size: (w as f32, h as f32), dpi, focused: true, maximized: false, fullscreen: false,
             live_blur: false, origin: (0.0, 0.0), mouse: (-1.0, -1.0), mods: Mods::default(), drag: Drag::None, click: (now, 0.0, 0.0, 0), hot: vec![], panel: Panel::default(), island: 0.0, select_step: now, menu: None, search: None, paste_ask: None,
             asks: vec![], profiles: vec![], posts: vec![], shader_errors: HashMap::new(), notes: vec![], dirty: true, animating: false, held: false, just_clicked: false, sh_mouse: [0.0; 4], clicks: [[0.0, 0.0, -100.0, 0.0]; 4], trail: [[0.0, 0.0, -100.0, 0.0]; 32], last: now, start: now, activity: now, flash: None, scroll_seen: now - Duration::from_secs(9),
-            corners: None, cursor_now: [0.0; 4], cursor_prev: [0.0; 4], cursor_at: 0.0, frames: 0, hover_link: None, clip: None, save_at: None, image_key: Default::default(), wall_key: Default::default(), wallpaper_path: String::new(), report_cell: (0, 0), wheel: 0.0,
+            corners: None, cursor_now: [0.0; 4], cursor_prev: [0.0; 4], cursor_at: 0.0, frames: 0, hover_link: None, clip: None, save_at: None, theme_unsaved: None, image_key: Default::default(), wall_key: Default::default(), wallpaper_path: String::new(), report_cell: (0, 0), wheel: 0.0,
         };
         a.apply(None);
         Ok(a)
@@ -197,6 +198,15 @@ impl App {
         self.apply(Some(&old));
         self.save_at = Some(Instant::now() + Duration::from_millis(400));
     }
+    /// Пишет на диск то, что ещё не записано.
+    pub fn flush(&mut self) {
+        if self.save_at.take().is_none() || self.hwnd.is_none() && std::env::var_os("ISKRA_CONFIG_DIR").is_none() { return; }
+        if let Err(e) = self.cfg.save() { self.note(format!("Не удалось сохранить настройки: {e}")); }
+        if let Some(n) = self.theme_unsaved.take() {
+            if let Some(Err(e)) = self.themes.iter_mut().find(|t| t.own && t.name == n).map(|t| t.save()) { self.note(format!("Не удалось сохранить тему: {e}")); }
+        }
+    }
+    pub fn save_soon(&mut self) { self.save_at = Some(Instant::now() + Duration::from_millis(400)); }
     pub fn reload(&mut self) {
         let (c, bad) = Config::load();
         for b in bad { self.note(b); }
@@ -753,7 +763,7 @@ impl App {
         self.last = now;
         self.dirty = false;
         self.animating = false;
-        if let Some(t) = self.save_at { if now >= t { self.save_at = None; if self.hwnd.is_some() || std::env::var_os("ISKRA_CONFIG_DIR").is_some() { if let Err(e) = self.cfg.save() { self.note(format!("Не удалось сохранить настройки: {e}")); } } } }
+        if self.save_at.is_some_and(|t| now >= t) { self.flush(); }
         self.gfx.begin();
         let (mut l, mut ui) = (List::new(), List::new());
         self.draw_back(&mut l);

@@ -331,13 +331,15 @@ extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
 fn watch(h: HWND, a: &mut App) {
     static mut SEEN: Option<Vec<Option<std::time::SystemTime>>> = None;
     let time = |p: std::path::PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
-    let mut now = vec![time(config::path())];
+    // Правка файла меняет его время, а новый файл время папки: берём самое свежее
+    let themes = std::fs::read_dir(config::dir().join("themes")).into_iter().flatten().flatten().filter_map(|e| e.metadata().ok()?.modified().ok()).max().max(time(config::dir().join("themes")));
+    let mut now = vec![time(config::path()), themes];
     now.extend(a.cfg.shaders.iter().map(|s| time(config::dir().join("shaders").join(s))));
     unsafe {
         let old = (*&raw mut SEEN).replace(now.clone());
         if let Some(old) = old {
-            if old.first() != now.first() && a.save_at.is_none() { a.reload(); }
-            if old.len() == now.len() && old[1..] != now[1..] { a.load_shaders(); }
+            if old[..2.min(old.len())] != now[..2] && a.save_at.is_none() { a.reload(); }
+            if old.len() == now.len() && old[2..] != now[2..] { a.load_shaders(); }
         }
     }
     a.refresh_shaders();
@@ -375,7 +377,7 @@ fn asks(h: HWND, a: &mut App, bar: &Option<ITaskbarList3>) {
     for q in std::mem::take(&mut a.asks) {
         unsafe {
             match q {
-                Ask::Close => { a.finish_edit(); if a.save_at.take().is_some() { let _ = a.cfg.save(); } let _ = DestroyWindow(h); }
+                Ask::Close => { a.finish_edit(); a.flush(); let _ = DestroyWindow(h); }
                 Ask::Minimize => { let _ = ShowWindow(h, SW_MINIMIZE); }
                 Ask::Maximize => { let _ = ShowWindow(h, if IsZoomed(h).as_bool() { SW_RESTORE } else { SW_MAXIMIZE }); }
                 Ask::Fullscreen => {

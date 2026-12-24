@@ -1,0 +1,6 @@
+{
+    "name": "Клён / ночь",
+    "background": "#1A0D0C", "foreground": "#F2DCD6", "cursorColor": "#FF553C", "selectionBackground": "#5D3F3A",
+    "black": "#2B1513", "red": "#FF553C", "green": "#A3B36B", "yellow": "#FABC52", "blue": "#7FA8C9", "purple": "#D98CB3", "cyan": "#8FC1B5", "white": "#E7BDB5",
+    "brightBlack": "#775651", "brightRed": "#FF8A76", "brightGreen": "#C0CC9A", "brightYellow": "#FFD58A", "brightBlue": "#A9C8E0", "brightPurple": "#F4B2E2", "brightCyan": "#B5DDD3", "brightWhite": "#FFEDE8"
+}

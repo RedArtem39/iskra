@@ -1,0 +1,49 @@
+run C:\Windows\System32\cmd.exe /q /k prompt $G
+waitfor >
+do settings
+wait 300
+set background #112233
+hit Nav(1)
+wait 400
+hit ThemeNew
+expect theme Моя тема
+expect background 
+wait 300
+# название уже выделено
+type Ночь: 1
+key enter
+expect theme Ночь 1
+wait 100
+hit Swatch(1000017)
+wait 300
+hit Pick(1000017, false)
+hit Text(1000017)
+type #0a0b1c
+key enter
+hit Swatch(1000001)
+wait 400
+hit Text(1000001)
+type ff0055
+wait 700
+shot out/th-1.png
+key escape
+wait 700
+# тема Windows Terminal из буфера
+clipfile tests/s/theme-wt.json
+hit ThemePaste
+expect theme Клён ночь
+wait 700
+shot out/th-2.png
+hit ThemeDone
+clip просто текст
+hit ThemePaste
+expect theme Клён ночь
+hit ThemeEdit("Ночь 1")
+expect theme Ночь 1
+wait 200
+hit ThemeEdit("Клён ночь")
+wait 200
+hit ThemeDelete
+hit ThemeDelete
+expect theme Catppuccin Mocha
+wait 700

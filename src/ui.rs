@@ -9,7 +9,7 @@ pub enum Hot {
     Tab(usize), CloseTab(usize), NewTab, MenuButton, MenuItem(usize), MenuSettings, Minimize, Maximize, Close, Bar, Block,
     Scrollbar(f32, f32, f32, f32),
     PanelClose, Nav(usize), Toggle(usize), Slider(usize), Choice(usize, usize), Text(usize), Swatch(usize), Pick(usize, bool), Reset(usize),
-    FontList, FontAll, Font(String), Theme(String), Profile(String), ProfileEdit(usize), ProfileCopy(String), ProfileRun(usize), ProfileDelete(usize), ProfileAdd, Shader(String), ShaderFolder, ConfigFile,
+    FontList, FontAll, Font(String), Theme(String), Profile(String), ProfileEdit(usize), ProfileCopy(String), ProfileRun(usize), ProfileDelete(usize), ProfileAdd, ThemeNew, ThemePaste, ThemeFolder, ThemeEdit(String), ThemeDone, ThemeDelete, Shader(String), ShaderFolder, ConfigFile,
     PasteYes, PasteNo, FindPrev, FindNext, FindClose,
 }
 pub struct Edit { pub item: usize, pub text: String, pos: usize, fresh: bool, was: String }
@@ -17,12 +17,17 @@ pub struct Edit { pub item: usize, pub text: String, pos: usize, fresh: bool, wa
 pub struct Panel {
     pub open: bool, t: f32, scroll: f32, pos: f32, height: f32, pub edit: Option<Edit>, pick: Option<(usize, [f32; 3])>,
     font_open: bool, all_fonts: bool, fonts: Vec<(String, bool)>, shaders: Vec<String>, was_open: bool, sections: Vec<f32>, knobs: Vec<f32>,
-    profile: Option<usize>, sure: bool, reveal: bool, // раскрытый профиль, второе нажатие «Удалить», доехать до него
+    theme: bool, // правим текущую тему
+    profile: Option<usize>, sure: bool, reveal: bool, reveal_theme: bool, // раскрытый профиль, второе нажатие «Удалить», доехать до него
 }
 impl Panel {
     pub fn editing(&self) -> bool { self.open && self.edit.is_some() }
 }
 const NEW: &str = "Новый профиль";
+/// Номера полей своей темы: двадцать цветов (Theme::color) и название.
+const THEME: usize = 1_000_000;
+const THEME_NAME: usize = THEME + 20;
+const COLORS: [&str; 20] = ["Чёрный", "Красный", "Зелёный", "Жёлтый", "Синий", "Пурпурный", "Голубой", "Белый", "Яркий чёрный", "Яркий красный", "Яркий зелёный", "Яркий жёлтый", "Яркий синий", "Яркий пурпурный", "Яркий голубой", "Яркий белый", "Текст", "Фон", "Курсор", "Выделение"];
 /// Имя программы, если строка целиком и есть путь к файлу. Путь с пробелами может быть в кавычках.
 fn program(s: &str) -> Option<String> {
     let s = expand(s.trim().trim_matches('"'));
@@ -328,6 +333,7 @@ impl App {
         if self.panel.open && !self.panel.was_open {
             self.panel.fonts = self.fonts.families();
             self.panel.shaders = shader_files();
+            self.flush();
             self.themes = config::themes();
         }
         self.panel.was_open = self.panel.open;
@@ -450,17 +456,8 @@ impl App {
                     l.corners(q, [self.px(6.0); 4], self.dpi.round(), [p.fg[0], p.fg[1], p.fg[2], 0.3]);
                     self.hot.push((q, Hot::Swatch(i)));
                     if let Some((j, hv)) = self.panel.pick { if j == i {
-                        y += rh;
-                        let sq = Rect::new(right - self.px(240.0), y, self.px(240.0), self.px(130.0));
-                        l.hsv(sq, rgba(hsv(hv[0], 1.0, 1.0), 1.0));
-                        let hu = Rect::new(sq.x, sq.y + sq.h + self.px(8.0), sq.w, self.px(14.0));
-                        l.hue(hu);
-                        let d = self.px(12.0);
-                        l.corners(Rect::new(sq.x + sq.w * hv[1] - d / 2.0, sq.y + sq.h * (1.0 - hv[2]) - d / 2.0, d, d), [d / 2.0; 4], self.px(2.0), [1.0; 4]);
-                        l.rect(Rect::new(hu.x + hu.w * hv[0] - self.px(1.5), hu.y - self.px(2.0), self.px(3.0), hu.h + self.px(4.0)), p.fg);
-                        self.hot.push((sq, Hot::Pick(i, false)));
-                        self.hot.push((hu, Hot::Pick(i, true)));
-                        y += self.px(130.0 + 30.0) - rh;
+                        self.picker(l, i, hv, right - self.px(240.0), y + rh);
+                        y += self.px(130.0 + 30.0);
                     } }
                 }
                 Kind::Font => {
@@ -505,8 +502,21 @@ impl App {
                         let d = (cw - self.px(20.0)) / 8.0;
                         for k in 0..8 { let dd = self.px(9.0); l.round(Rect::new(q.x + self.px(10.0) + d * k as f32, q.y + self.px(38.0), dd, dd), dd / 2.0, rgba(t.colors[if k == 0 { 8 } else { k }], 1.0)); }
                         self.hot.push((q, Hot::Theme(t.name.clone())));
+                        if t.own {
+                            let e = Rect::new(q.x + q.w - self.px(30.0), q.y + self.px(5.0), self.px(25.0), self.px(25.0));
+                            if self.over(e) { l.round(e, self.px(6.0), [0.5, 0.5, 0.5, 0.3]); }
+                            self.icon(l, '\u{e70f}', e, 10.5, rgba(t.fg, 1.0));
+                            self.hot.push((e, Hot::ThemeEdit(t.name.clone())));
+                        }
                     }
-                    y += (chh + g) * names.len().div_ceil(n) as f32 + self.px(6.0) - rh;
+                    y += (chh + g) * names.len().div_ceil(n) as f32 + self.px(2.0);
+                    let mut cx = x;
+                    for (s, h) in [("Создать на основе текущей", Hot::ThemeNew), ("Вставить из буфера", Hot::ThemePaste), ("Папка", Hot::ThemeFolder)] { cx += self.button(l, s, cx, y, p.fg, h) + self.px(8.0); }
+                    y += self.px(40.0);
+                    let cur = self.themes.iter().find(|t| t.own && t.name == self.cfg.theme).cloned();
+                    if let Some(t) = cur.filter(|_| self.panel.theme) { y = self.theme_editor(l, t, x, y, w); }
+                    if std::mem::take(&mut self.panel.reveal_theme) { self.panel.scroll = self.panel.scroll.max(y - top + self.px(20.0) - body.h); self.animating = true; }
+                    y += self.px(4.0) - rh;
                 }
                 Kind::Shaders => {
                     self.label(l, it.label, x, yc, w * 0.6, 13.0, p.dim, false);
@@ -586,6 +596,107 @@ impl App {
             l.round(Rect::new(r.x + r.w - self.px(6.0), body.y + (body.h - th) * (self.panel.pos / (self.panel.height - body.h)).clamp(0.0, 1.0), self.px(4.0), th), self.px(2.0), [p.fg[0], p.fg[1], p.fg[2], 0.2]);
         }
     }
+    fn picker(&mut self, l: &mut List, i: usize, hv: [f32; 3], x: f32, y: f32) {
+        let p = self.pal();
+        let sq = Rect::new(x, y, self.px(240.0), self.px(130.0));
+        l.hsv(sq, rgba(hsv(hv[0], 1.0, 1.0), 1.0));
+        let hu = Rect::new(sq.x, sq.y + sq.h + self.px(8.0), sq.w, self.px(14.0));
+        l.hue(hu);
+        let d = self.px(12.0);
+        l.corners(Rect::new(sq.x + sq.w * hv[1] - d / 2.0, sq.y + sq.h * (1.0 - hv[2]) - d / 2.0, d, d), [d / 2.0; 4], self.px(2.0), [1.0; 4]);
+        l.rect(Rect::new(hu.x + hu.w * hv[0] - self.px(1.5), hu.y - self.px(2.0), self.px(3.0), hu.h + self.px(4.0)), p.fg);
+        self.hot.push((sq, Hot::Pick(i, false)));
+        self.hot.push((hu, Hot::Pick(i, true)));
+    }
+    /// Правка своей темы: название, двадцать цветов, палитра для выбранного. Возвращает нижний край.
+    fn theme_editor(&mut self, l: &mut List, mut t: config::Theme, x: f32, top: f32, w: f32) -> f32 {
+        let p = self.pal();
+        let picked = self.panel.pick.filter(|k| (THEME..THEME_NAME).contains(&k.0));
+        let pad = self.px(14.0);
+        let (ix, iw, right) = (x + pad, w - 2.0 * pad, x + w - pad);
+        let h = self.px(if picked.is_some() { 402.0 } else { 256.0 });
+        l.round(Rect::new(x, top, w, h), self.px(10.0), [p.fg[0], p.fg[1], p.fg[2], 0.05]);
+        let mut y = top + self.px(12.0);
+        self.label(l, "Название", ix, y + self.px(14.0), iw * 0.4, 12.5, p.fg, false);
+        self.field(l, THEME_NAME, Rect::new(ix + self.px(80.0), y, iw - self.px(80.0), self.px(28.0)), &t.name.clone(), "");
+        y += self.px(42.0);
+        let cw = iw / 4.0;
+        let ring = |on: bool| if on { p.accent } else { [p.fg[0], p.fg[1], p.fg[2], 0.3] };
+        for k in 16..20 {
+            let q = Rect::new(ix + cw * (k - 16) as f32, y, self.px(28.0), self.px(28.0));
+            let on = picked.is_some_and(|c| c.0 == THEME + k);
+            l.round(q, self.px(6.0), rgba(*t.color(k), 1.0));
+            l.corners(q, [self.px(6.0); 4], self.px(if on { 2.0 } else { 1.0 }), ring(on));
+            self.label(l, COLORS[k], q.x, q.y + q.h + self.px(12.0), cw - self.px(4.0), 11.5, p.dim, false);
+            self.hot.push((q, Hot::Swatch(THEME + k)));
+        }
+        y += self.px(56.0);
+        let (g, cw) = (self.px(6.0), iw / 8.0);
+        for k in 0..16 {
+            let q = Rect::new(ix + cw * (k % 8) as f32, y + self.px(34.0) * (k / 8) as f32, cw - g, self.px(28.0));
+            let on = picked.is_some_and(|c| c.0 == THEME + k);
+            l.round(q, self.px(6.0), rgba(*t.color(k), 1.0));
+            l.corners(q, [self.px(6.0); 4], self.px(if on { 2.0 } else { 1.0 }), ring(on));
+            self.hot.push((q, Hot::Swatch(THEME + k)));
+        }
+        y += self.px(76.0);
+        if let Some((i, hv)) = picked {
+            self.picker(l, i, hv, ix, y);
+            let tx = ix + self.px(254.0);
+            self.label(l, COLORS[i - THEME], tx, y + self.px(12.0), right - tx, 12.5, p.fg, false);
+            let v = format!("#{:06x}", *t.color(i - THEME));
+            self.field(l, i, Rect::new(tx, y + self.px(28.0), (right - tx).min(self.px(100.0)), self.px(28.0)), &v, "");
+        } else { self.label(l, "Щёлкни по цвету, чтобы изменить", ix, y + self.px(8.0), iw, 11.5, p.dim, false); }
+        y = top + h - self.px(40.0);
+        let bw = self.button(l, "Готово", ix, y, p.accent, Hot::ThemeDone);
+        let red = rgba(self.theme.colors[1], 1.0);
+        self.button(l, if self.panel.sure { "Точно удалить?" } else { "Удалить" }, ix + bw + self.px(8.0), y, red, Hot::ThemeDelete);
+        top + h + self.px(8.0)
+    }
+    fn free_theme(&self, s: &str) -> String {
+        let s = Some(config::theme_name(s)).filter(|s| !s.is_empty()).unwrap_or("Моя тема".into());
+        let busy = |n: &str| self.themes.iter().any(|t| t.name.to_lowercase() == n.to_lowercase());
+        if !busy(&s) { return s; }
+        (2..).map(|k| format!("{s} {k}")).find(|n| !busy(n)).unwrap()
+    }
+    /// Новая своя тема сразу становится текущей и открывается для правки.
+    fn add_theme(&mut self, mut t: config::Theme) {
+        self.flush();
+        t.name = self.free_theme(&t.name);
+        t.own = true;
+        if let Err(e) = t.save() { self.note(format!("Не удалось сохранить тему: {e}")); return; }
+        let old = self.cfg.clone();
+        self.cfg.theme = t.name.clone();
+        // Отдельно заданные цвета перекрыли бы новую тему
+        for s in [&mut self.cfg.background, &mut self.cfg.foreground, &mut self.cfg.cursor_color, &mut self.cfg.selection_color] { s.clear(); }
+        self.themes.push(t);
+        (self.panel.theme, self.panel.reveal_theme, self.panel.pick, self.panel.sure) = (true, true, None, false);
+        self.changed(old);
+    }
+    fn own_theme(&mut self) -> Option<&mut config::Theme> { self.themes.iter_mut().find(|t| t.own && t.name == self.cfg.theme) }
+    fn set_theme_color(&mut self, k: usize, c: u32) {
+        let Some(t) = self.own_theme() else { return };
+        *t.color(k) = c;
+        self.theme_unsaved = Some(self.cfg.theme.clone());
+        let old = self.cfg.clone();
+        match k { 16 => self.cfg.foreground.clear(), 17 => self.cfg.background.clear(), 18 => self.cfg.cursor_color.clear(), 19 => self.cfg.selection_color.clear(), _ => {} }
+        self.apply(Some(&old));
+        self.save_soon();
+    }
+    fn rename_theme(&mut self, s: &str) {
+        let was = self.cfg.theme.clone();
+        let s = config::theme_name(s);
+        if s.is_empty() || s == was || self.own_theme().is_none() { return; }
+        self.save_soon();
+        self.flush();
+        // Смена одного регистра букв не считается занятым именем
+        let name = if s.to_lowercase() == was.to_lowercase() { s } else { self.free_theme(&s) };
+        if let Err(e) = std::fs::rename(config::theme_path(&was), config::theme_path(&name)) { self.note(format!("Не удалось переименовать тему: {e}")); return; }
+        if let Some(t) = self.own_theme() { t.name = name.clone(); }
+        let old = self.cfg.clone();
+        self.cfg.theme = name;
+        self.changed(old);
+    }
     fn button(&mut self, l: &mut List, s: &str, x: f32, y: f32, c: Rgba, h: Hot) -> f32 {
         let p = self.pal();
         let q = Rect::new(x, y, self.ui_text(s, 12.0, false, false).1 + self.px(24.0), self.px(28.0));
@@ -627,14 +738,15 @@ impl App {
         match vk {
             27 => {
                 let e = self.panel.edit.take().unwrap();
-                if e.item >= ITEMS.len() { let n = e.item - ITEMS.len(); self.set_profile(n / 3, n % 3, e.was); }
+                if e.item >= THEME { if let Some(c) = hex(&e.was) { self.set_theme_color(e.item - THEME, c); self.panel.pick = Some((e.item, to_hsv(c))); } }
+                else if e.item >= ITEMS.len() { let n = e.item - ITEMS.len(); self.set_profile(n / 3, n % 3, e.was); }
                 return true;
             }
             13 | 9 => {
                 let i = e.item;
                 self.finish_edit();
                 // Tab ведёт по полям профиля
-                if vk == 9 && i >= ITEMS.len() { let n = i - ITEMS.len(); self.edit_profile(n / 3, (n + if self.mods.shift { 2 } else { 1 }) % 3); }
+                if vk == 9 && (ITEMS.len()..THEME).contains(&i) { let n = i - ITEMS.len(); self.edit_profile(n / 3, (n + if self.mods.shift { 2 } else { 1 }) % 3); }
                 return true;
             }
             37 => { e.pos = prev(&e.text, e.pos); e.fresh = false; return true; }
@@ -682,6 +794,7 @@ impl App {
         }
         self.changed(old);
     }
+    fn edit_theme_name(&mut self) { let text = self.cfg.theme.clone(); self.panel.edit = Some(Edit { item: THEME_NAME, pos: text.len(), was: text.clone(), text, fresh: true }); }
     fn free_name(&self, s: &str, except: usize) -> String {
         let busy = |n: &str| self.cfg.profiles.iter().enumerate().any(|(j, p)| j != except && p.name == n);
         if !busy(s) { return s.into(); }
@@ -700,6 +813,12 @@ impl App {
     /// Текст и цвета применяются на ходу, числа и названия профилей только по Enter или щелчку мимо.
     fn commit(&mut self, done: bool) {
         let Some(e) = &self.panel.edit else { return };
+        if e.item >= THEME {
+            let (i, s) = (e.item, e.text.trim().to_string());
+            if i == THEME_NAME { if done { self.rename_theme(&s); } return; }
+            if let Some(c) = hex(&s).or(hex(&format!("#{s}")).filter(|_| s.len() == 6)) { self.set_theme_color(i - THEME, c); self.panel.pick = Some((i, to_hsv(c))); }
+            return;
+        }
         // Команда и папка действуют сразу, название после Enter: иначе по пути совпадало бы с чужими
         if e.item >= ITEMS.len() { let (n, t) = (e.item - ITEMS.len(), e.text.trim().to_string());
             // Путь к программе вставили в название или папку: это команда, а название берём из имени файла
@@ -724,7 +843,9 @@ impl App {
         };
         self.set(e.item, v);
     }
-    fn set(&mut self, i: usize, v: Val) { let old = self.cfg.clone(); self.cfg.set(ITEMS[i].key, &v); self.changed(old); }
+    fn set(&mut self, i: usize, v: Val) {
+        if i >= THEME { if let Val::S(s) = v { if let Some(c) = hex(&s) { self.set_theme_color(i - THEME, c); } } return; }
+        let old = self.cfg.clone(); self.cfg.set(ITEMS[i].key, &v); self.changed(old); }
 
     // ---- мышь в интерфейсе
 
@@ -740,7 +861,7 @@ impl App {
         }
         if !matches!(h, Hot::MenuButton) && !matches!(h, Hot::Block) { self.menu = None; }
         self.finish_edit();
-        if !matches!(h, Hot::ProfileDelete(_) | Hot::Block) { self.panel.sure = false; }
+        if !matches!(h, Hot::ProfileDelete(_) | Hot::ThemeDelete | Hot::Block) { self.panel.sure = false; }
         let old = self.cfg.clone();
         match h {
             Hot::Tab(i) => { self.go(i); self.drag = Drag::Tab(self.tabs[i].uid, x - self.tabs[i].x, false); }
@@ -758,6 +879,37 @@ impl App {
             Hot::Toggle(i) => { let v = self.cfg.get(ITEMS[i].key) == Some(Val::B(true)); self.set(i, Val::B(!v)); }
             Hot::Slider(i) => { let g = self.px(8.0); self.drag = Drag::Slider(i, Rect::new(r.x + g, r.y, r.w - 2.0 * g, r.h)); self.drag_ui(x, y); }
             Hot::Choice(i, j) => if let Kind::Choice(o) = ITEMS[i].kind { self.set(i, Val::S(o[j].0.into())); },
+            Hot::Text(i) if i >= THEME => if let Some(t) = self.own_theme() {
+                let text = if i == THEME_NAME { t.name.clone() } else { format!("#{:06x}", *t.color(i - THEME)) };
+                self.panel.edit = Some(Edit { item: i, pos: text.len(), was: text.clone(), text, fresh: true });
+            },
+            Hot::Swatch(i) if i >= THEME => if let Some(c) = self.own_theme().map(|t| *t.color(i - THEME)) {
+                self.panel.pick = if self.panel.pick.is_some_and(|p| p.0 == i) { None } else { Some((i, to_hsv(c))) };
+                self.panel.reveal_theme = true;
+            },
+            Hot::ThemeNew => { let mut t = self.theme.clone(); t.name = "Моя тема".into(); self.add_theme(t); self.edit_theme_name(); }
+            Hot::ThemePaste => match self.get_clip().and_then(|s| config::Theme::from_text(&s, &self.theme)) {
+                Some(t) => self.add_theme(t),
+                None => self.note("В буфере нет темы. Подходит .conf от kitty или схема Windows Terminal"),
+            },
+            Hot::ThemeFolder => self.asks.push(Ask::Open(config::dir().join("themes").to_string_lossy().into())),
+            // Тему только что переименовали этим же щелчком
+            Hot::Theme(t) | Hot::ThemeEdit(t) if !self.themes.iter().any(|x| x.name == t) => {}
+            Hot::ThemeEdit(t) => {
+                let open = !(self.panel.theme && self.cfg.theme == t);
+                (self.panel.theme, self.panel.reveal_theme, self.panel.pick) = (open, open, None);
+                self.cfg.theme = t;
+                self.changed(old);
+            }
+            Hot::ThemeDone => (self.panel.theme, self.panel.pick) = (false, None),
+            Hot::ThemeDelete => if !self.panel.sure { self.panel.sure = true; } else if self.own_theme().is_some() {
+                let name = self.cfg.theme.clone();
+                (self.panel.theme, self.panel.pick, self.panel.sure, self.theme_unsaved) = (false, None, false, None);
+                if let Err(e) = std::fs::remove_file(config::theme_path(&name)) { self.note(format!("Не удалось удалить тему: {e}")); }
+                self.themes = config::themes();
+                self.cfg.theme = Config::default().theme;
+                self.changed(old);
+            },
             Hot::Text(i) if i >= ITEMS.len() => { let n = i - ITEMS.len(); self.edit_profile(n / 3, n % 3); }
             Hot::Text(i) => {
                 let text = match (self.cfg.get(ITEMS[i].key), ITEMS[i].kind) { (Some(Val::S(s)), _) => s, (Some(Val::N(n)), Kind::Slider { unit, .. }) => number(n as f32, unit).trim_end_matches(unit).to_string(), _ => String::new() };

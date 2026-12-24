@@ -24,6 +24,7 @@ pub fn run(path: &str) -> i32 {
             "expect" => { let (k, v) = r.split_once(' ').unwrap_or((r, "")); let got = state(&a, k); if got != v { bad(format!("{k}: ждали «{v}», получили «{got}»")); } }
             "type" => for ch in r.chars() { let mut b = [0; 2]; let u = ch.encode_utf16(&mut b).to_vec(); let vk = if ch.is_ascii_alphanumeric() { ch.to_ascii_uppercase() as u16 } else { 0 }; a.key(vk, 0, &u, false, 1, 0); a.key_up(vk, 0, u[0], false, 0); },
             "text" => a.text_input(r),
+            "clipfile" => { let s = std::fs::read_to_string(r).unwrap(); a.set_clip(&s); }
             "clip" => a.set_clip(r),
             "rclick" => { a.press(f[0], f[1], Btn::Right); a.release(f[0], f[1], Btn::Right); }
             "key" => {
