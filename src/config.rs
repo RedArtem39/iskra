@@ -107,8 +107,10 @@ settings! {
         shader_fps: f32 = 60.0, "Предел кадров", sl(10.0, 240.0, 5.0, "");
         shaders: Vec<String> = Vec::<String>::new(), "Шейдеры по порядку", Kind::Shaders;
     }
+    "Профили" {
+        profile: String = "", "Отмеченный открывается в новых вкладках", Kind::Profile;
+    }
     "Поведение" {
-        profile: String = "", "Профиль по умолчанию", Kind::Profile;
         history: f32 = 10000.0, "Строк истории", sl(0.0, 100000.0, 1000.0, "");
         scroll_lines: f32 = 3.0, "Строк за щелчок колеса", sl(1.0, 20.0, 1.0, "");
         scrollbar: String = "auto", "Полоса прокрутки", Kind::Choice(&[("auto", "Авто"), ("always", "Всегда"), ("never", "Нет")]);
@@ -159,6 +161,41 @@ fn quote(s: &str) -> String {
 }
 fn show(v: &Val) -> String {
     match v { Val::B(b) => b.to_string(), Val::N(n) => n.to_string(), Val::S(s) => quote(s), Val::L(l) => format!("[{}]", l.iter().map(|s| quote(s)).collect::<Vec<_>>().join(", ")) }
+}
+
+/// Начала и концы таблиц [[profile]]: от заголовка до последней строки с полем.
+fn profile_blocks(lines: &[String]) -> Vec<(usize, usize)> {
+    let (mut v, mut inside) = (vec![], false);
+    for (i, l) in lines.iter().enumerate() {
+        let l = l.trim();
+        if l.starts_with('[') { inside = l.trim_matches(['[', ']', ' ']) == "profile"; if inside { v.push((i, i + 1)); } }
+        else if inside && !l.is_empty() && !l.starts_with('#') { v.last_mut().unwrap().1 = i + 1; }
+    }
+    v
+}
+/// Правит только изменившиеся профили, остальные строки файла не трогает.
+fn patch_profiles(lines: &mut Vec<String>, mut old: Vec<Profile>, new: &[Profile]) {
+    while old.len() > new.len() {
+        let i = old.iter().position(|p| !new.contains(p)).unwrap_or(old.len() - 1);
+        let (a, mut b) = profile_blocks(lines)[i];
+        if lines.get(b).is_some_and(|l| l.trim().is_empty()) { b += 1; }
+        lines.drain(a..b);
+        old.remove(i);
+    }
+    for (i, p) in new.iter().enumerate() {
+        if old.get(i) == Some(p) { continue; }
+        if i >= old.len() {
+            if lines.last().is_some_and(|l| !l.trim().is_empty()) { lines.push(String::new()); }
+            lines.push("[[profile]]".into());
+        }
+        let was = old.get(i).cloned().unwrap_or_default();
+        for (key, v, w) in [("dir", &p.dir, &was.dir), ("command", &p.command, &was.command), ("name", &p.name, &was.name)] {
+            if v == w { continue; }
+            let (a, b) = profile_blocks(lines)[i];
+            let new = format!("{key} = {}", quote(v));
+            match (a + 1..b).rev().find(|&j| lines[j].split_once('=').is_some_and(|(k, _)| k.trim().trim_matches(['"', '\'']) == key)) { Some(j) => lines[j] = new, None => lines.insert(a + 1, new) }
+        }
+    }
 }
 
 impl Config {
@@ -226,6 +263,7 @@ impl Config {
                 lines.insert(at, new + &note);
             }
         }
+        if old.profiles != self.profiles { patch_profiles(&mut lines, old.profiles, &self.profiles); }
         lines.join("\n") + "\n"
     }
     pub fn save(&self) -> std::io::Result<()> {
@@ -319,6 +357,29 @@ mod tests {
         let t2 = c.patch(&mine);
         assert!(t2.contains("# моё") && t2.contains("opacity = 0.5"));
         assert_eq!(Config::parse(&t2).0, c);
+    }
+    #[test] fn profiles_patch() {
+        let p = |n: &str, c: &str, d: &str| Profile { name: n.into(), command: c.into(), dir: d.into() };
+        let mut c = Config::default();
+        c.profiles = vec![p("A", "\"C:\\a b\\x.exe\" -c \"it's\"", "C:\\"), p("Б", "wsl.exe", "")];
+        let t = c.patch(TEMPLATE);
+        assert_eq!(Config::parse(&t).0, c, "{t}");
+        // Чужие комментарии и таблица после профилей остаются на месте
+        let t = t.replace("[[profile]]\nname = \"Б\"", "# про Б\n[[profile]]\n# внутри\nname = \"Б\"") + "\n[keys]\n\"f1\" = \"settings\"\n";
+        c = Config::parse(&t).0;
+        c.profiles[1].dir = "D:\\q".into();
+        c.profiles.push(p("В", "cmd.exe", ""));
+        let t2 = c.patch(&t);
+        assert_eq!(Config::parse(&t2).0, c, "{t2}");
+        assert!(t2.contains("# про Б") && t2.contains("# внутри"));
+        c.profiles.remove(0);
+        let t3 = c.patch(&t2);
+        assert_eq!(Config::parse(&t3).0, c, "{t3}");
+        assert!(t3.contains("# внутри") && t3.contains("\"f1\""));
+        c.profiles = vec![p("Г", "x", "y")];
+        assert_eq!(Config::parse(&c.patch(&t3)).0, c);
+        c.profiles.clear();
+        assert_eq!(Config::parse(&c.patch(&t3)).0, c);
     }
     #[test] fn bad_lines() {
         let (c, bad) = Config::parse("opacity = 7\nfont_size = \"x\"\nblur = \"zzz\"\nfoo = 1\n[[profile]]\nname = \"A\"\ncommand = 'c:\\x'\n");

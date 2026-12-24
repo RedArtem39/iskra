@@ -1,0 +1,41 @@
+run C:\Windows\System32\cmd.exe /q /k prompt $G
+waitfor >
+do settings
+wait 400
+hit Nav(8)
+wait 500
+hit ProfileAdd
+wait 400
+type Мой cmd
+key tab
+type "%SystemRoot%\System32\cmd.exe" /q /k "echo привет-%CD%"
+key tab
+type %SystemRoot%\Fonts
+key enter
+wait 500
+shot out/pr-1.png
+# не потерялся основной, запуск идёт в нужной папке
+expect profile PowerShell
+hit ProfileRun(0)
+waitfor привет-C:\Windows\Fonts
+# правка найденного делает свою копию, переименование основного его не сбивает
+hit ProfileCopy("PowerShell")
+wait 300
+type Рабочий
+key enter
+expect profile Рабочий
+wait 500
+shot out/pr-2.png
+# щелчок мимо сохраняет, удаление со второго раза
+hit ProfileDelete(1)
+hit ProfileDelete(1)
+expect profile PowerShell
+wait 100
+hit ProfileEdit(0)
+wait 100
+wait 700
+shot out/pr-3.png
+do settings
+wait 300
+do settings
+wait 500

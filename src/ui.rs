@@ -9,7 +9,7 @@ pub enum Hot {
     Tab(usize), CloseTab(usize), NewTab, MenuButton, MenuItem(usize), MenuSettings, Minimize, Maximize, Close, Bar, Block,
     Scrollbar(f32, f32, f32, f32),
     PanelClose, Nav(usize), Toggle(usize), Slider(usize), Choice(usize, usize), Text(usize), Swatch(usize), Pick(usize, bool), Reset(usize),
-    FontList, FontAll, Font(String), Theme(String), Profile(String), Shader(String), ShaderFolder, ConfigFile,
+    FontList, FontAll, Font(String), Theme(String), Profile(String), ProfileEdit(usize), ProfileCopy(String), ProfileRun(usize), ProfileDelete(usize), ProfileAdd, Shader(String), ShaderFolder, ConfigFile,
     PasteYes, PasteNo, FindPrev, FindNext, FindClose,
 }
 pub struct Edit { pub item: usize, pub text: String, pos: usize, fresh: bool }
@@ -17,10 +17,10 @@ pub struct Edit { pub item: usize, pub text: String, pos: usize, fresh: bool }
 pub struct Panel {
     pub open: bool, t: f32, scroll: f32, pos: f32, height: f32, pub edit: Option<Edit>, pick: Option<(usize, [f32; 3])>,
     font_open: bool, all_fonts: bool, fonts: Vec<(String, bool)>, shaders: Vec<String>, was_open: bool, sections: Vec<f32>, knobs: Vec<f32>,
+    profile: Option<usize>, sure: bool, reveal: bool, // раскрытый профиль, второе нажатие «Удалить», доехать до него
 }
 impl Panel {
     pub fn editing(&self) -> bool { self.open && self.edit.is_some() }
-    pub fn blur(&mut self) { self.edit = None; }
 }
 fn hsv(h: f32, s: f32, v: f32) -> u32 {
     let f = |n: f32| { let k = (n + h * 6.0) % 6.0; ((v - v * s * k.min(4.0 - k).clamp(0.0, 1.0)) * 255.0).round() as u32 };
@@ -526,20 +526,43 @@ impl App {
                 }
                 Kind::Profile => {
                     self.label(l, it.label, x, yc, w, 13.0, p.dim, false);
+                    y += rh;
                     let cur = if self.profiles.iter().any(|p| p.name == self.cfg.profile) { self.cfg.profile.clone() } else { self.profiles.first().map_or(String::new(), |p| p.name.clone()) };
-                    for f in self.profiles.clone() {
-                        y += self.px(32.0);
+                    let own = self.cfg.profiles.clone();
+                    let found: Vec<_> = self.profiles.iter().filter(|p| !own.iter().any(|o| o.name == p.name && !o.command.is_empty())).cloned().collect();
+                    for (k, f) in own.iter().chain(&found).enumerate() {
+                        let mine = k < own.len();
+                        let open = mine && self.panel.profile == Some(k);
                         let q = Rect::new(x, y, w, self.px(30.0));
                         let yc = q.y + q.h / 2.0;
                         if self.over(q) { l.round(q, self.px(6.0), p.hover); }
                         let d = self.px(16.0);
                         let b = Rect::new(q.x + self.px(8.0), yc - d / 2.0, d, d);
-                        let on = f.name == cur;
+                        let on = f.name == cur && !f.command.is_empty();
                         l.corners(b, [d / 2.0; 4], if on { self.px(5.0) } else { self.px(1.5) }, if on { p.accent } else { p.dim });
-                        self.label(l, &f.name, q.x + self.px(34.0), yc, w * 0.4, 12.5, p.fg, false);
-                        self.label(l, &f.command, q.x + w * 0.42, yc, w * 0.58 - self.px(8.0), 11.0, p.dim, false);
-                        self.hot.push((q, Hot::Profile(f.name.clone())));
+                        self.label(l, &f.name, q.x + self.px(34.0), yc, w * 0.4 - self.px(34.0), 12.5, p.fg, false);
+                        self.label(l, if f.command.is_empty() { "нет команды" } else { &f.command }, q.x + w * 0.42, yc, w * 0.58 - self.px(40.0), 11.0, p.dim, false);
+                        self.hot.push((q, if f.command.is_empty() { Hot::ProfileEdit(k) } else { Hot::Profile(f.name.clone()) }));
+                        let e = Rect::new(right - self.px(30.0), q.y + self.px(1.0), self.px(28.0), self.px(28.0));
+                        self.icon_button(l, if open { '\u{e70e}' } else { '\u{e70f}' }, e, 11.0, if mine { Hot::ProfileEdit(k) } else { Hot::ProfileCopy(f.name.clone()) });
+                        y += self.px(32.0);
+                        if !open { continue; }
+                        let (bx, bw) = (x + self.px(34.0), w - self.px(34.0));
+                        for (j, (name, v, hint)) in [("Название", &f.name, "как в меню"), ("Команда", &f.command, "ssh user@host, wsl.exe, python"), ("Папка", &f.dir, "домашняя")].into_iter().enumerate() {
+                            let yc = y + self.px(17.0);
+                            self.label(l, name, bx, yc, self.px(80.0), 12.5, p.fg, false);
+                            self.field(l, ITEMS.len() + k * 3 + j, Rect::new(bx + self.px(80.0), yc - self.px(14.0), bw - self.px(80.0), self.px(28.0)), v, hint);
+                            y += self.px(34.0);
+                        }
+                        let mut cx = bx + self.px(80.0);
+                        if !f.command.is_empty() { cx += self.button(l, "Запустить", cx, y + self.px(4.0), p.fg, Hot::ProfileRun(k)) + self.px(8.0); }
+                        let red = rgba(self.theme.colors[1], 1.0);
+                        self.button(l, if self.panel.sure { "Точно удалить?" } else { "Удалить" }, cx, y + self.px(4.0), red, Hot::ProfileDelete(k));
+                        y += self.px(44.0);
+                        if std::mem::take(&mut self.panel.reveal) { self.panel.scroll = self.panel.scroll.max(y - top + self.px(50.0) - body.h); self.animating = true; }
                     }
+                    self.button(l, "Добавить профиль", x, y + self.px(6.0), p.accent, Hot::ProfileAdd);
+                    y += self.px(44.0) - rh;
                 }
             }
             y += rh;
@@ -556,6 +579,15 @@ impl App {
             l.round(Rect::new(r.x + r.w - self.px(6.0), body.y + (body.h - th) * (self.panel.pos / (self.panel.height - body.h)).clamp(0.0, 1.0), self.px(4.0), th), self.px(2.0), [p.fg[0], p.fg[1], p.fg[2], 0.2]);
         }
     }
+    fn button(&mut self, l: &mut List, s: &str, x: f32, y: f32, c: Rgba, h: Hot) -> f32 {
+        let p = self.pal();
+        let q = Rect::new(x, y, self.ui_text(s, 12.0, false, false).1 + self.px(24.0), self.px(28.0));
+        l.round(q, self.px(6.0), if self.over(q) { p.line } else { p.field });
+        self.center(l, s, q, 12.0, c, false);
+        self.hot.push((q, h));
+        q.w
+    }
+    /// Поле ввода. Номера после ITEMS: название, команда и папка своих профилей, по три на профиль.
     fn field(&mut self, l: &mut List, i: usize, r: Rect, value: &str, hint: &str) {
         let p = self.pal();
         l.round(r, self.px(6.0), if self.over(r) { p.line } else { p.field });
@@ -586,7 +618,13 @@ impl App {
         let next = |s: &str, p: usize| s[p..].chars().next().map_or(p, |c| p + c.len_utf8());
         match vk {
             27 => { self.panel.edit = None; return true; }
-            13 | 9 => { self.commit(true); self.panel.edit = None; return true; }
+            13 | 9 => {
+                let i = e.item;
+                self.finish_edit();
+                // Tab ведёт по полям профиля
+                if vk == 9 && i >= ITEMS.len() { let n = i - ITEMS.len(); self.edit_profile(n / 3, (n + if self.mods.shift { 2 } else { 1 }) % 3); }
+                return true;
+            }
             37 => { e.pos = prev(&e.text, e.pos); e.fresh = false; return true; }
             39 => { e.pos = next(&e.text, e.pos); e.fresh = false; return true; }
             36 => { e.pos = 0; e.fresh = false; return true; }
@@ -606,9 +644,43 @@ impl App {
         self.commit(false);
         true
     }
-    /// Текст и цвета применяются на ходу, числа только по Enter.
+    pub fn finish_edit(&mut self) { if self.panel.edit.is_some() { self.commit(true); self.panel.edit = None; } }
+    fn edit_profile(&mut self, i: usize, field: usize) {
+        let Some(p) = self.cfg.profiles.get(i) else { return };
+        let text = [&p.name, &p.command, &p.dir][field].clone();
+        self.panel.edit = Some(Edit { item: ITEMS.len() + i * 3 + field, pos: text.len(), text, fresh: true });
+    }
+    fn set_profile(&mut self, i: usize, field: usize, s: String) {
+        let old = self.cfg.clone();
+        let name = if field == 0 { self.free_name(&s, i) } else { String::new() };
+        let Some(p) = self.cfg.profiles.get_mut(i) else { return };
+        match field {
+            0 if s.is_empty() => return,
+            0 => { let was = std::mem::replace(&mut p.name, name.clone()); if self.cfg.profile == was { self.cfg.profile = name; } }
+            1 => p.command = s,
+            _ => p.dir = s.trim_matches('"').into(),
+        }
+        self.changed(old);
+    }
+    fn free_name(&self, s: &str, except: usize) -> String {
+        let busy = |n: &str| self.cfg.profiles.iter().enumerate().any(|(j, p)| j != except && p.name == n);
+        if !busy(s) { return s.into(); }
+        (2..).map(|k| format!("{s} {k}")).find(|n| !busy(n)).unwrap()
+    }
+    fn add_profile(&mut self, p: config::Profile) {
+        let old = self.cfg.clone();
+        // Свои профили стоят первыми, поэтому прежний основной закрепляем явно
+        if !self.profiles.iter().any(|p| p.name == self.cfg.profile) { if let Some(f) = self.profiles.first() { self.cfg.profile = f.name.clone(); } }
+        self.cfg.profiles.push(p);
+        let i = self.cfg.profiles.len() - 1;
+        (self.panel.profile, self.panel.sure, self.panel.reveal) = (Some(i), false, true);
+        self.changed(old);
+        self.edit_profile(i, 0);
+    }
+    /// Текст и цвета применяются на ходу, числа и профили только по Enter или щелчку мимо.
     fn commit(&mut self, done: bool) {
         let Some(e) = &self.panel.edit else { return };
+        if e.item >= ITEMS.len() { if done { let (n, t) = (e.item - ITEMS.len(), e.text.trim().to_string()); self.set_profile(n / 3, n % 3, t); } return; }
         let it = &ITEMS[e.item];
         let s = e.text.trim().trim_matches('"').to_string();
         let v = match it.kind {
@@ -631,7 +703,8 @@ impl App {
         if b == Btn::Middle { if let Hot::Tab(i) | Hot::CloseTab(i) = h { self.close(i); } return; }
         if b == Btn::Right { return; }
         if !matches!(h, Hot::MenuButton) && !matches!(h, Hot::Block) { self.menu = None; }
-        if self.panel.edit.is_some() { self.commit(true); self.panel.edit = None; }
+        self.finish_edit();
+        if !matches!(h, Hot::ProfileDelete(_) | Hot::Block) { self.panel.sure = false; }
         let old = self.cfg.clone();
         match h {
             Hot::Tab(i) => { self.go(i); self.drag = Drag::Tab(self.tabs[i].uid, x - self.tabs[i].x, false); }
@@ -649,6 +722,7 @@ impl App {
             Hot::Toggle(i) => { let v = self.cfg.get(ITEMS[i].key) == Some(Val::B(true)); self.set(i, Val::B(!v)); }
             Hot::Slider(i) => { let g = self.px(8.0); self.drag = Drag::Slider(i, Rect::new(r.x + g, r.y, r.w - 2.0 * g, r.h)); self.drag_ui(x, y); }
             Hot::Choice(i, j) => if let Kind::Choice(o) = ITEMS[i].kind { self.set(i, Val::S(o[j].0.into())); },
+            Hot::Text(i) if i >= ITEMS.len() => { let n = i - ITEMS.len(); self.edit_profile(n / 3, n % 3); }
             Hot::Text(i) => {
                 let text = match (self.cfg.get(ITEMS[i].key), ITEMS[i].kind) { (Some(Val::S(s)), _) => s, (Some(Val::N(n)), Kind::Slider { unit, .. }) => number(n as f32, unit).trim_end_matches(unit).to_string(), _ => String::new() };
                 self.panel.edit = Some(Edit { item: i, pos: text.len(), text, fresh: true });
@@ -664,6 +738,19 @@ impl App {
             Hot::Font(f) => { self.cfg.font = f; self.changed(old); }
             Hot::Theme(t) => { self.cfg.theme = t; self.changed(old); }
             Hot::Profile(t) => { self.cfg.profile = t; self.changed(old); }
+            Hot::ProfileEdit(i) => (self.panel.profile, self.panel.reveal) = if self.panel.profile == Some(i) { (None, false) } else { (Some(i), true) },
+            Hot::ProfileCopy(n) => if let Some(p) = self.profiles.iter().find(|p| p.name == n).cloned() { self.add_profile(p); },
+            Hot::ProfileAdd => { let name = self.free_name("Новый профиль", usize::MAX); self.add_profile(config::Profile { name, ..Default::default() }); }
+            Hot::ProfileRun(i) => if let Some(p) = self.cfg.profiles.get(i).cloned() { self.open(p, None); },
+            Hot::ProfileDelete(i) => if !self.panel.sure { self.panel.sure = true; } else if i < self.cfg.profiles.len() {
+                let p = self.cfg.profiles.remove(i);
+                if self.cfg.profile == p.name {
+                    // Основным снова становится первый найденный в системе
+                    self.cfg.profile = profiles(&self.cfg).into_iter().find(|p| !self.cfg.profiles.contains(p)).map_or(String::new(), |p| p.name);
+                }
+                (self.panel.profile, self.panel.sure) = (None, false);
+                self.changed(old);
+            },
             Hot::Shader(s) => { if let Some(i) = self.cfg.shaders.iter().position(|x| *x == s) { self.cfg.shaders.remove(i); } else { self.cfg.shaders.push(s); } self.changed(old); }
             Hot::ShaderFolder => self.asks.push(Ask::Open(config::dir().join("shaders").to_string_lossy().into())),
             Hot::ConfigFile => { let _ = self.cfg.save(); self.asks.push(Ask::Open(config::path().to_string_lossy().into())); }

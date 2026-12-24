@@ -211,8 +211,8 @@ impl App {
     pub fn open(&mut self, p: Profile, cwd: Option<String>) {
         static UID: AtomicU64 = AtomicU64::new(1);
         let (cols, rows) = self.grid(self.tabs.len() + 1);
-        let cwd = cwd.filter(|d| !d.is_empty()).or(Some(p.dir.clone()).filter(|d| !d.is_empty())).or(std::env::var("USERPROFILE").ok());
-        let pty = match Pty::spawn(&p.command, cwd.as_deref(), cols as u16, rows as u16) { Ok(p) => p, Err(e) => { self.note(format!("Не удалось запустить «{}»: {}", p.command, e.message())); return; } };
+        let cwd = cwd.filter(|d| !d.is_empty()).or(Some(expand(&p.dir)).filter(|d| !d.is_empty())).or(std::env::var("USERPROFILE").ok());
+        let pty = match Pty::spawn(&expand(&p.command), cwd.as_deref(), cols as u16, rows as u16) { Ok(p) => p, Err(e) => { self.note(format!("Не удалось запустить «{}»: {}", p.command, e.message())); return; } };
         let mut term = Term::new(cols, rows, self.cfg.history as usize);
         term.theme = self.theme.table();
         term.cwd = cwd;
@@ -417,7 +417,7 @@ impl App {
             "copy" => return self.copy(),
             "paste" => { if editing { return false; } if let Some(s) = self.get_clip() { self.paste(&s); } }
             "find" => { if self.search.is_none() { self.search = Some(Search { query: String::new(), hits: vec![], at: 0, seen: 0 }); } else { self.search = None; } }
-            "settings" => { self.panel.open = !self.panel.open; self.menu = None; }
+            "settings" => { self.finish_edit(); self.panel.open = !self.panel.open; self.menu = None; }
             "fullscreen" => self.asks.push(Ask::Fullscreen),
             "font_up" => self.cfg.font_size = (self.cfg.font_size + 1.0).min(40.0),
             "font_down" => self.cfg.font_size = (self.cfg.font_size - 1.0).max(6.0),
@@ -592,7 +592,7 @@ impl App {
         self.click = (now, x, y, if same && b == Btn::Left { self.click.3 % 3 + 1 } else { 1 });
         if let Some((r, h)) = self.hot_at(x, y) { self.press_hot(r, h, b, x, y); return; }
         if self.menu.take().is_some() || self.tabs.is_empty() { return; }
-        self.panel.blur();
+        self.finish_edit();
         if self.mouse_mode() != Mouse::Off {
             let n = match b { Btn::Left => 0, Btn::Middle => 1, Btn::Right => 2 };
             self.mouse_report(n, x, y, true);
@@ -1140,6 +1140,16 @@ fn legacy(vk: u16, chars: &[u16], m: Mods, t: &Modes) -> String {
     }
 }
 
+/// Подставляет переменные среды: %USERPROFILE%\x. Незнакомые оставляет как есть.
+fn expand(s: &str) -> String {
+    let (mut out, mut rest) = (String::new(), s);
+    while let Some(a) = rest.find('%') {
+        out += &rest[..a];
+        rest = &rest[a + 1..];
+        match rest.find('%').and_then(|b| std::env::var(&rest[..b]).ok().map(|v| (b, v))) { Some((b, v)) => { out += &v; rest = &rest[b + 1..]; } None => out.push('%') }
+    }
+    out + rest
+}
 /// Профили из настроек и найденные в системе.
 pub fn profiles(c: &Config) -> Vec<Profile> {
     let mut v = c.profiles.clone();
