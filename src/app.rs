@@ -496,7 +496,7 @@ impl App {
 
     fn search_key(&mut self, vk: u16, chars: &[u16]) -> bool {
         let shift = self.mods.shift;
-        let clip = if self.mods.ctrl && vk == b'V' as u16 { self.get_clip() } else { None };
+        let clip = if self.mods.ctrl && vk == b'V' as u16 || self.mods.shift && vk == 45 { self.get_clip() } else { None };
         let Some(s) = &mut self.search else { return false };
         match vk {
             27 => { self.search = None; return true; }
@@ -1141,7 +1141,7 @@ fn legacy(vk: u16, chars: &[u16], m: Mods, t: &Modes) -> String {
 }
 
 /// Подставляет переменные среды: %USERPROFILE%\x. Незнакомые оставляет как есть.
-fn expand(s: &str) -> String {
+pub fn expand(s: &str) -> String {
     let (mut out, mut rest) = (String::new(), s);
     while let Some(a) = rest.find('%') {
         out += &rest[..a];

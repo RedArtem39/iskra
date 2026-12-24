@@ -22,6 +22,13 @@ pub struct Panel {
 impl Panel {
     pub fn editing(&self) -> bool { self.open && self.edit.is_some() }
 }
+const NEW: &str = "Новый профиль";
+/// Имя программы, если строка целиком и есть путь к файлу. Путь с пробелами может быть в кавычках.
+fn program(s: &str) -> Option<String> {
+    let s = expand(s.trim().trim_matches('"'));
+    let p = std::path::Path::new(&s);
+    (p.is_absolute() && p.is_file()).then(|| p.file_stem().unwrap_or_default().to_string_lossy().into_owned())
+}
 fn hsv(h: f32, s: f32, v: f32) -> u32 {
     let f = |n: f32| { let k = (n + h * 6.0) % 6.0; ((v - v * s * k.min(4.0 - k).clamp(0.0, 1.0)) * 255.0).round() as u32 };
     f(5.0) << 16 | f(3.0) << 8 | f(1.0)
@@ -611,8 +618,9 @@ impl App {
     /// Клавиша в поле ввода. false: пусть обрабатывается дальше.
     pub fn panel_key(&mut self, vk: u16, chars: &[u16]) -> bool {
         self.dirty = true;
-        let clip = if self.mods.ctrl && vk == b'V' as u16 { self.get_clip() } else { None };
-        let ctrl = self.mods.ctrl;
+        let ctrl = self.mods.ctrl && !self.mods.alt;
+        let clip = if ctrl && vk == b'V' as u16 || self.mods.shift && vk == 45 { self.get_clip() } else { None };
+        if ctrl && matches!(vk, 0x43 | 0x58) { if let Some(t) = self.panel.edit.as_ref().map(|e| e.text.clone()).filter(|t| !t.is_empty()) { self.set_clip(&t); } }
         let Some(e) = &mut self.panel.edit else { return false };
         let prev = |s: &str, p: usize| s[..p].char_indices().next_back().map_or(0, |c| c.0);
         let next = |s: &str, p: usize| s[p..].chars().next().map_or(p, |c| p + c.len_utf8());
@@ -633,12 +641,16 @@ impl App {
             39 => { e.pos = next(&e.text, e.pos); e.fresh = false; return true; }
             36 => { e.pos = 0; e.fresh = false; return true; }
             35 => { e.pos = e.text.len(); e.fresh = false; return true; }
-            8 if e.fresh || ctrl => { e.text.clear(); e.pos = 0; }
+            0x41 if ctrl => { e.fresh = true; e.pos = e.text.len(); return true; }
+            0x43 if ctrl => return true,
+            0x58 if ctrl => { e.text.clear(); e.pos = 0; }
+            8 | 46 if e.fresh || ctrl => { e.text.clear(); e.pos = 0; }
             8 => { let a = prev(&e.text, e.pos); e.text.replace_range(a..e.pos, ""); e.pos = a; }
             46 => { let b = next(&e.text, e.pos); let p = e.pos; e.text.replace_range(p..b, ""); }
             _ => {
                 let t: String = clip.unwrap_or_else(|| String::from_utf16_lossy(chars)).chars().filter(|c| !c.is_control() && !matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{feff}')).collect(); // невидимые знаки приезжают из свойств файла
-                if t.is_empty() { return !ctrl; }
+                // Пока поле открыто, в терминал не уходит ничего
+                if t.is_empty() { return true; }
                 if e.fresh { e.text.clear(); e.pos = 0; }
                 e.text.insert_str(e.pos, &t);
                 e.pos += t.len();
@@ -661,7 +673,11 @@ impl App {
         match field {
             0 if s.is_empty() => return,
             0 => { let was = std::mem::replace(&mut p.name, name.clone()); if self.cfg.profile == was { self.cfg.profile = name; } }
-            1 => p.command = s,
+            1 => {
+                let name = program(&s).filter(|_| p.name.starts_with(NEW));
+                p.command = s;
+                if let Some(n) = name { let n = self.free_name(&n, i); self.cfg.profiles[i].name = n; }
+            }
             _ => p.dir = s.trim_matches('"').into(),
         }
         self.changed(old);
@@ -685,7 +701,15 @@ impl App {
     fn commit(&mut self, done: bool) {
         let Some(e) = &self.panel.edit else { return };
         // Команда и папка действуют сразу, название после Enter: иначе по пути совпадало бы с чужими
-        if e.item >= ITEMS.len() { let (n, t) = (e.item - ITEMS.len(), e.text.trim().to_string()); if done || n % 3 > 0 { self.set_profile(n / 3, n % 3, t); } return; }
+        if e.item >= ITEMS.len() { let (n, t) = (e.item - ITEMS.len(), e.text.trim().to_string());
+            // Путь к программе вставили в название: это команда, а название берём из имени файла
+            if n % 3 == 0 && self.cfg.profiles.get(n / 3).is_some_and(|p| p.command.is_empty()) { if let Some(name) = program(&t) {
+                self.set_profile(n / 3, 1, t);
+                self.set_profile(n / 3, 0, name);
+                if !done { self.edit_profile(n / 3, 0); }
+                return;
+            } }
+            if done || n % 3 > 0 { self.set_profile(n / 3, n % 3, t); } return; }
         let it = &ITEMS[e.item];
         let s = e.text.trim().trim_matches('"').to_string();
         let v = match it.kind {
@@ -706,7 +730,14 @@ impl App {
 
     pub fn press_hot(&mut self, r: Rect, h: Hot, b: Btn, x: f32, y: f32) {
         if b == Btn::Middle { if let Hot::Tab(i) | Hot::CloseTab(i) = h { self.close(i); } return; }
-        if b == Btn::Right { return; }
+        if b == Btn::Right {
+            // Как в терминале: правая кнопка вставляет
+            if let Hot::Text(i) = h {
+                if self.panel.edit.as_ref().is_none_or(|e| e.item != i) { self.press_hot(r, h, Btn::Left, x, y); }
+                if let Some(c) = self.get_clip() { self.panel_key(0, &c.encode_utf16().collect::<Vec<_>>()); }
+            }
+            return;
+        }
         if !matches!(h, Hot::MenuButton) && !matches!(h, Hot::Block) { self.menu = None; }
         self.finish_edit();
         if !matches!(h, Hot::ProfileDelete(_) | Hot::Block) { self.panel.sure = false; }
@@ -745,7 +776,7 @@ impl App {
             Hot::Profile(t) => { self.cfg.profile = t; self.changed(old); }
             Hot::ProfileEdit(i) => (self.panel.profile, self.panel.reveal) = if self.panel.profile == Some(i) { (None, false) } else { (Some(i), true) },
             Hot::ProfileCopy(n) => if let Some(p) = self.profiles.iter().find(|p| p.name == n).cloned() { self.add_profile(p); },
-            Hot::ProfileAdd => { let name = self.free_name("Новый профиль", usize::MAX); self.add_profile(config::Profile { name, ..Default::default() }); }
+            Hot::ProfileAdd => { let name = self.free_name(NEW, usize::MAX); self.add_profile(config::Profile { name, ..Default::default() }); }
             Hot::ProfileRun(i) => if let Some(p) = self.cfg.profiles.get(i).cloned() { self.open(p, None); },
             Hot::ProfileDelete(i) => if !self.panel.sure { self.panel.sure = true; } else if i < self.cfg.profiles.len() {
                 let p = self.cfg.profiles.remove(i);

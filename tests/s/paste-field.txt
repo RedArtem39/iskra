@@ -1,0 +1,34 @@
+run C:\Windows\System32\cmd.exe /q /k prompt $G
+waitfor >
+do settings
+wait 300
+hit Nav(8)
+wait 400
+# путь вставлен в название: становится командой
+clip "C:\Windows\System32\cmd.exe"
+hit ProfileAdd
+wait 300
+key ctrl+v
+wait 200
+hit ProfileRun(0)
+waitfor Microsoft
+hit ProfileDelete(0)
+hit ProfileDelete(0)
+wait 100
+# вставка всеми способами, в терминал ничего не утекает
+hit ProfileAdd
+wait 300
+key tab
+key shift+insert
+key ctrl+a
+key ctrl+v
+key ctrl+x
+key ctrl+b
+rclick 1030 295
+key ctrl+c
+wait 200
+shot out/pf.png
+expect clip "C:\Windows\System32\cmd.exe"
+hit Profile("cmd")
+expect profile cmd
+wait 700
