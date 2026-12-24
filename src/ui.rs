@@ -555,7 +555,7 @@ impl App {
                         y += self.px(32.0);
                         if !open { continue; }
                         let (bx, bw) = (x + self.px(34.0), w - self.px(34.0));
-                        for (j, (name, v, hint)) in [("Название", &f.name, "как в меню"), ("Команда", &f.command, "ssh user@host, wsl.exe, python"), ("Папка", &f.dir, "домашняя")].into_iter().enumerate() {
+                        for (j, (name, v, hint)) in [("Название", &f.name, "как в меню"), ("Команда", &f.command, "что запускать: путь к exe, ssh user@host"), ("Папка", &f.dir, "где открыть, пусто: домашняя")].into_iter().enumerate() {
                             let yc = y + self.px(17.0);
                             self.label(l, name, bx, yc, self.px(80.0), 12.5, p.fg, false);
                             self.field(l, ITEMS.len() + k * 3 + j, Rect::new(bx + self.px(80.0), yc - self.px(14.0), bw - self.px(80.0), self.px(28.0)), v, hint);
@@ -702,11 +702,11 @@ impl App {
         let Some(e) = &self.panel.edit else { return };
         // Команда и папка действуют сразу, название после Enter: иначе по пути совпадало бы с чужими
         if e.item >= ITEMS.len() { let (n, t) = (e.item - ITEMS.len(), e.text.trim().to_string());
-            // Путь к программе вставили в название: это команда, а название берём из имени файла
-            if n % 3 == 0 && self.cfg.profiles.get(n / 3).is_some_and(|p| p.command.is_empty()) { if let Some(name) = program(&t) {
+            // Путь к программе вставили в название или папку: это команда, а название берём из имени файла
+            if n % 3 != 1 && self.cfg.profiles.get(n / 3).is_some_and(|p| p.command.is_empty()) { if let Some(name) = program(&t) {
                 self.set_profile(n / 3, 1, t);
-                self.set_profile(n / 3, 0, name);
-                if !done { self.edit_profile(n / 3, 0); }
+                self.set_profile(n / 3, n % 3, if n % 3 == 0 { name } else { String::new() });
+                if !done { self.edit_profile(n / 3, n % 3); }
                 return;
             } }
             if done || n % 3 > 0 { self.set_profile(n / 3, n % 3, t); } return; }

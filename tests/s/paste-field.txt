@@ -15,6 +15,19 @@ waitfor Microsoft
 hit ProfileDelete(0)
 hit ProfileDelete(0)
 wait 100
+# путь вставлен в папку: тоже команда, папка остаётся пустой
+hit ProfileAdd
+wait 300
+key tab
+key tab
+key ctrl+v
+wait 200
+shot out/pf2.png
+hit ProfileRun(0)
+waitfor Microsoft
+hit ProfileDelete(0)
+hit ProfileDelete(0)
+wait 100
 # вставка всеми способами, в терминал ничего не утекает
 hit ProfileAdd
 wait 300
