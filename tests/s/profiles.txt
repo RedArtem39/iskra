@@ -39,3 +39,16 @@ do settings
 wait 300
 do settings
 wait 500
+# вставленный путь действует сразу, без Enter; Esc возвращает прежнее
+hit Nav(8)
+wait 400
+hit ProfileAdd
+wait 300
+type rush
+key tab
+type C:\Windows\System32\cmd.exe /q /k echo СРАЗУ
+wait 200
+shot out/pr-4.png
+hit ProfileRun(1)
+waitfor СРАЗУ
+wait 600

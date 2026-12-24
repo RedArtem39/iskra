@@ -375,7 +375,7 @@ fn asks(h: HWND, a: &mut App, bar: &Option<ITaskbarList3>) {
     for q in std::mem::take(&mut a.asks) {
         unsafe {
             match q {
-                Ask::Close => { if a.save_at.take().is_some() { let _ = a.cfg.save(); } let _ = DestroyWindow(h); }
+                Ask::Close => { a.finish_edit(); if a.save_at.take().is_some() { let _ = a.cfg.save(); } let _ = DestroyWindow(h); }
                 Ask::Minimize => { let _ = ShowWindow(h, SW_MINIMIZE); }
                 Ask::Maximize => { let _ = ShowWindow(h, if IsZoomed(h).as_bool() { SW_RESTORE } else { SW_MAXIMIZE }); }
                 Ask::Fullscreen => {

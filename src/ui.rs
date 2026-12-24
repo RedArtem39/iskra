@@ -12,7 +12,7 @@ pub enum Hot {
     FontList, FontAll, Font(String), Theme(String), Profile(String), ProfileEdit(usize), ProfileCopy(String), ProfileRun(usize), ProfileDelete(usize), ProfileAdd, Shader(String), ShaderFolder, ConfigFile,
     PasteYes, PasteNo, FindPrev, FindNext, FindClose,
 }
-pub struct Edit { pub item: usize, pub text: String, pos: usize, fresh: bool }
+pub struct Edit { pub item: usize, pub text: String, pos: usize, fresh: bool, was: String }
 #[derive(Default)]
 pub struct Panel {
     pub open: bool, t: f32, scroll: f32, pos: f32, height: f32, pub edit: Option<Edit>, pick: Option<(usize, [f32; 3])>,
@@ -617,7 +617,11 @@ impl App {
         let prev = |s: &str, p: usize| s[..p].char_indices().next_back().map_or(0, |c| c.0);
         let next = |s: &str, p: usize| s[p..].chars().next().map_or(p, |c| p + c.len_utf8());
         match vk {
-            27 => { self.panel.edit = None; return true; }
+            27 => {
+                let e = self.panel.edit.take().unwrap();
+                if e.item >= ITEMS.len() { let n = e.item - ITEMS.len(); self.set_profile(n / 3, n % 3, e.was); }
+                return true;
+            }
             13 | 9 => {
                 let i = e.item;
                 self.finish_edit();
@@ -633,7 +637,7 @@ impl App {
             8 => { let a = prev(&e.text, e.pos); e.text.replace_range(a..e.pos, ""); e.pos = a; }
             46 => { let b = next(&e.text, e.pos); let p = e.pos; e.text.replace_range(p..b, ""); }
             _ => {
-                let t: String = clip.unwrap_or_else(|| String::from_utf16_lossy(chars)).chars().filter(|c| !c.is_control()).collect();
+                let t: String = clip.unwrap_or_else(|| String::from_utf16_lossy(chars)).chars().filter(|c| !c.is_control() && !matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{feff}')).collect(); // невидимые знаки приезжают из свойств файла
                 if t.is_empty() { return !ctrl; }
                 if e.fresh { e.text.clear(); e.pos = 0; }
                 e.text.insert_str(e.pos, &t);
@@ -648,7 +652,7 @@ impl App {
     fn edit_profile(&mut self, i: usize, field: usize) {
         let Some(p) = self.cfg.profiles.get(i) else { return };
         let text = [&p.name, &p.command, &p.dir][field].clone();
-        self.panel.edit = Some(Edit { item: ITEMS.len() + i * 3 + field, pos: text.len(), text, fresh: true });
+        self.panel.edit = Some(Edit { item: ITEMS.len() + i * 3 + field, pos: text.len(), was: text.clone(), text, fresh: true });
     }
     fn set_profile(&mut self, i: usize, field: usize, s: String) {
         let old = self.cfg.clone();
@@ -677,10 +681,11 @@ impl App {
         self.changed(old);
         self.edit_profile(i, 0);
     }
-    /// Текст и цвета применяются на ходу, числа и профили только по Enter или щелчку мимо.
+    /// Текст и цвета применяются на ходу, числа и названия профилей только по Enter или щелчку мимо.
     fn commit(&mut self, done: bool) {
         let Some(e) = &self.panel.edit else { return };
-        if e.item >= ITEMS.len() { if done { let (n, t) = (e.item - ITEMS.len(), e.text.trim().to_string()); self.set_profile(n / 3, n % 3, t); } return; }
+        // Команда и папка действуют сразу, название после Enter: иначе по пути совпадало бы с чужими
+        if e.item >= ITEMS.len() { let (n, t) = (e.item - ITEMS.len(), e.text.trim().to_string()); if done || n % 3 > 0 { self.set_profile(n / 3, n % 3, t); } return; }
         let it = &ITEMS[e.item];
         let s = e.text.trim().trim_matches('"').to_string();
         let v = match it.kind {
@@ -725,7 +730,7 @@ impl App {
             Hot::Text(i) if i >= ITEMS.len() => { let n = i - ITEMS.len(); self.edit_profile(n / 3, n % 3); }
             Hot::Text(i) => {
                 let text = match (self.cfg.get(ITEMS[i].key), ITEMS[i].kind) { (Some(Val::S(s)), _) => s, (Some(Val::N(n)), Kind::Slider { unit, .. }) => number(n as f32, unit).trim_end_matches(unit).to_string(), _ => String::new() };
-                self.panel.edit = Some(Edit { item: i, pos: text.len(), text, fresh: true });
+                self.panel.edit = Some(Edit { item: i, pos: text.len(), was: text.clone(), text, fresh: true });
             }
             Hot::Swatch(i) => {
                 let c = match self.cfg.get(ITEMS[i].key) { Some(Val::S(s)) => hex(&s), _ => None }.unwrap_or(match ITEMS[i].key { "background" => self.theme.bg, "foreground" => self.theme.fg, "cursor_color" => self.theme.cursor, "selection_color" => self.theme.selection, _ => self.theme.colors[4] });
