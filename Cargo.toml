@@ -39,6 +39,8 @@ winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11
 glutin = { version = "0.32", default-features = false, features = ["egl", "wayland", "x11"] }
 glow = "0.16"
 raw-window-handle = "0.6"
+wayland-client = { version = "0.31", features = ["system"] }
+wayland-protocols = { version = "0.32.8", features = ["client", "staging"] }
 smithay-clipboard = "0.7"
 arboard = { version = "3", default-features = false }
 fontdb = { version = "0.23", features = ["fontconfig"] }
@@ -48,6 +50,10 @@ image_rs = { package = "image", version = "0.25", default-features = false, feat
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
+
+# Без протоколов KDE, подробности в third_party/winit/ISKRA.md
+[patch.crates-io]
+winit = { path = "third_party/winit" }
 
 [profile.release]
 lto = true

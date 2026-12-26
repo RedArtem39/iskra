@@ -110,7 +110,7 @@ impl Offscreen {
 
 enum Clip { Wayland(smithay_clipboard::Clipboard), X11(Option<arboard::Clipboard>) }
 /// Порядок полей это порядок уборки: поверхность исчезает раньше окна.
-pub struct Inner { surface: Surface<WindowSurface>, ctx: PossiblyCurrentContext, gl: Rc<glow::Context>, clip: RefCell<Clip>, proxy: EventLoopProxy<Msg>, ime: Cell<(i32, i32)>, pub win: winit::window::Window }
+pub struct Inner { blur: RefCell<Option<crate::blur::Blur>>, surface: Surface<WindowSurface>, ctx: PossiblyCurrentContext, gl: Rc<glow::Context>, clip: RefCell<Clip>, proxy: EventLoopProxy<Msg>, ime: Cell<(i32, i32)>, pub win: winit::window::Window }
 #[derive(Clone)]
 pub struct Window(Rc<Inner>);
 impl std::ops::Deref for Window { type Target = Inner; fn deref(&self) -> &Inner { &self.0 } }
@@ -143,7 +143,7 @@ fn create(el: &ActiveEventLoop, proxy: EventLoopProxy<Msg>, attrs: winit::window
         // На Wayland кадры отмеряет композитор: ожидание в драйвере подвесило бы скрытое окно
         let _ = surface.set_swap_interval(&ctx, if wl.is_some() { SwapInterval::DontWait } else { SwapInterval::Wait(NonZeroU32::MIN) });
         let clip = match wl { Some(p) => Clip::Wayland(unsafe { smithay_clipboard::Clipboard::new(p) }), None => Clip::X11(arboard::Clipboard::new().ok()) };
-        return Ok(Window(Rc::new(Inner { gl: loader(&d), win, surface, ctx, clip: RefCell::new(clip), proxy, ime: Cell::new((-1, -1)) })));
+        return Ok(Window(Rc::new(Inner { blur: RefCell::new(crate::blur::Blur::new(raw, h)), gl: loader(&d), win, surface, ctx, clip: RefCell::new(clip), proxy, ime: Cell::new((-1, -1)) })));
     }
     Err(format!("нужен OpenGL 3.3 или ES 3.1: {e}"))
 }
@@ -330,8 +330,11 @@ impl Host {
 }
 fn look(a: &mut App, w: &Window) {
     let clear = a.cfg.opacity < 1.0 || a.cfg.opacity_inactive < 1.0;
-    w.win.set_blur(clear && a.cfg.blur != "off");
     let flat = a.maximized || a.fullscreen;
+    if let Some(b) = &mut *w.blur.borrow_mut() {
+        let k = |v: f32| (v / a.dpi).round() as i32;
+        b.set((clear && a.cfg.blur != "off").then(|| (k(a.size.0), k(a.size.1), if flat { 0 } else { a.cfg.corner_radius.max(0.0) as i32 })));
+    }
     a.gfx.corner = if flat { 0.0 } else { (a.cfg.corner_radius * a.dpi).max(0.0) };
     a.gfx.border = hex(&a.cfg.border_color).filter(|_| !flat).map(|c| crate::draw::rgba(c, 1.0));
     a.live_blur = true;
@@ -354,8 +357,9 @@ impl ApplicationHandler<Msg> for Host {
             WindowEvent::Resized(s) => {
                 let w = a.hwnd.clone().unwrap();
                 let (max, full) = (w.win.is_maximized(), w.win.fullscreen().is_some());
-                if (a.maximized, a.fullscreen) != (max, full) { (a.maximized, a.fullscreen) = (max, full); a.layout(); look(a, &w); }
+                if (a.maximized, a.fullscreen) != (max, full) { (a.maximized, a.fullscreen) = (max, full); a.layout(); }
                 a.resize(s.width as f32, s.height as f32);
+                look(a, &w);
                 a.dirty = true;
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => { a.dpi = scale_factor as f32; let c = a.cfg.clone(); a.apply(Some(&c)); }

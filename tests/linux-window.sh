@@ -15,7 +15,7 @@ default_border none
 focus_follows_mouse no
 C
 sway -c $d/sway > $d/sway.log 2>&1 & sw=$!
-trap 'kill $app $kb $sw 2>/dev/null; wait 2>/dev/null; rm -r $d' EXIT
+trap 'kill $app $kb $px $sw 2>/dev/null; wait 2>/dev/null; rm -r $d' EXIT
 for i in $(seq 50); do s=$(ls $d/run/wayland-? 2>/dev/null | head -1); [ -n "$s" ] && break; sleep .1; done
 [ -n "$s" ] || { tail -20 $d/sway.log; exit 1; }
 export WAYLAND_DISPLAY=$(basename $s) SWAYSOCK=$(ls $d/run/sway-ipc* | head -1)
@@ -25,7 +25,9 @@ has() { for i in $(seq 40); do grep -qF -- "$1" $d/$2 2>/dev/null && { echo да
 keys() { wtype -s 120 "$@"; }
 shot() { grim out/w-$1.png; }
 t0=$(date +%s%N)
-$B -e "/bin/sh -i" 2> $d/err & app=$!
+python3 tests/blur_proxy.py $s $d/run/proxy $d/blur & px=$!
+for i in $(seq 50); do [ -S $d/run/proxy ] && break; sleep .05; done
+WAYLAND_DISPLAY=proxy $B -e "/bin/sh -i" 2> $d/err & app=$!
 for i in $(seq 300); do swaymsg -t get_tree | grep -q '"app_id": "iskra"' && break; sleep .05; done
 echo "окно за $((($(date +%s%N) - t0) / 1000000)) мс"
 # Одна клавиатура есть всегда, как в жизни: без неё композитор снимает фокус и не отдаёт буфер
@@ -60,11 +62,14 @@ swaymsg '[app_id="iskra"] floating enable, resize set 700 400, move position 100
 m "move 350 120" "down 0" "up 0"; sleep .7; shot tabs; m "move 430 120" "down 2" "up 2"; sleep .5
 cat $d/m.err
 sed -i 's/^corner_radius.*//; 1i corner_radius = 24\nborder_color = "#89b4fa"\nshaders = ["aurora.hlsl", "cursor-comet.glsl"]' $d/cfg/config.toml 2>/dev/null || printf 'corner_radius = 24\nborder_color = "#89b4fa"\nshaders = ["aurora.hlsl", "cursor-comet.glsl"]\n' > $d/cfg/config.toml
-sleep 2.5; shot shaders; printf 'corner_radius = -1\n' > $d/cfg/config.toml; sleep 2
+sleep 2.5; shot shaders; ok "блюр по форме окна" "$(tail -50 $d/blur | grep -cE "^(add 0 24 700 352|add [0-9]+ 0 [0-9]+ 1|set region)$")" 3
+printf 'corner_radius = -1\nblur = "off"\n' > $d/cfg/config.toml; sleep 2
+ok "блюр выключается" "$(tail -1 $d/blur)" "set none"
 a=($(awk '{print $14+$15}' /proc/$app/stat)); sleep 3; b=$(awk '{print $14+$15}' /proc/$app/stat); echo "процессор в покое: $(((b - a) / 3))%, память $(($(awk '/VmRSS/{print $2}' /proc/$app/status) / 1024)) МБ"
 keys "exit"; keys -k Return; exec 9>&-
 for i in $(seq 30); do kill -0 $app 2>/dev/null || break; sleep .1; done
 kill -0 $app 2>/dev/null; ok "закрывается вместе с оболочкой" $? 1
 wait $app; ok "код выхода" $? 0
+ok "протоколов KDE нет" "$(grep -ciE 'kde|kwin' $d/blur)$(grep -aciE 'org_kde|kwin_' $B)" 00
 grep -v 'libEGL warn' $d/err | head -20
 exit $bad

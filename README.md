@@ -40,7 +40,7 @@ install -Dm644 -t ~/.local/share/icons/hicolor/256x256/apps assets/linux/iskra.p
 - Настройки в `~/.config/iskra`, шрифты можно класть в `~/.config/iskra/fonts`.
 - Выделенное мышью вставляется средней кнопкой. Новая вкладка открывается в папке текущей.
 - Команду запускает `sh`, запуск программы: `iskra -e htop -d 5`, запуск в папке: `iskra -d папка`.
-- Блюр под окном делает композитор: в Hyprland правилами окна, в KDE сам по просьбе Iskra.
+- Блюр под окном делает композитор. Iskra просит о нём через `ext-background-effect-v1`, общий протокол Wayland; если композитор его не знает, остаются его собственные правила для окон или просто прозрачность.
 - Шейдеры HLSL переводятся в GLSL на лету, поэтому один файл работает в обеих системах.
 - Перетаскивание файлов в окно работает только под X11.
 
@@ -105,8 +105,9 @@ install -Dm644 -t ~/.local/share/icons/hicolor/256x256/apps assets/linux/iskra.p
 ## Чужое
 
 `third_party/conpty`: Microsoft ConPTY 1.25, MIT, © Microsoft Corporation, вшит в exe.
+`third_party/winit`: winit 0.30.13, Apache-2.0, без протоколов KDE. Правки описаны в `ISKRA.md` рядом.
 
 ## Лицензия
 
 GPL-2.0-or-later: GNU GPL версии 2 или, по вашему выбору, любой более поздней. Текст в [LICENSE](LICENSE). © 2026 RedArtem39.
-На `third_party/conpty` действует MIT.
+На `third_party/conpty` действует MIT, на `third_party/winit` Apache-2.0.

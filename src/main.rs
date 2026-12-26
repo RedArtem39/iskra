@@ -10,6 +10,9 @@ mod font;
 mod gfx;
 mod glyph;
 #[cfg(unix)]
+#[path = "linux/blur.rs"]
+mod blur;
+#[cfg(unix)]
 #[path = "linux/hlsl.rs"]
 mod hlsl;
 mod image;

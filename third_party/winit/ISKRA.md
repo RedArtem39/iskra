@@ -1,0 +1,1 @@
+winit 0.30.13 с crates.io, Apache-2.0. Убрана поддержка `org_kde_kwin_blur` (файл `types/kwin_blur.rs`, его вызовы и зависимость `wayland-protocols-plasma`), примеры и тесты. Блюр Iskra просит сама: `src/linux/blur.rs`.
