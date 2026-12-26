@@ -1,4 +1,5 @@
 //! DirectWrite: подбор шрифтов, лигатуры, фолбэк, растеризация глифов в маски.
+pub use crate::glyph::*;
 use crate::pty::wide;
 use std::collections::HashMap;
 use std::mem::ManuallyDrop;
@@ -44,18 +45,7 @@ impl IDWriteTextAnalysisSink_Impl for Analysis_Impl {
     fn SetNumberSubstitution(&self, _: u32, _: u32, _: windows::core::Ref<IDWriteNumberSubstitution>) -> Result<()> { Err(E_NOTIMPL.into()) }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub struct GlyphKey { pub face: u16, pub glyph: u32, pub size: u32 } // size в 1/64 пикселя; face == BUILTIN: своя рамка
-pub const BUILTIN: u16 = u16::MAX;
-
-#[derive(Clone, Copy, Debug)]
-pub struct Shaped { pub key: GlyphKey, pub x: f32, pub y: f32, pub col: u32 }
-
-pub struct Bitmap { pub x: i32, pub y: i32, pub w: usize, pub h: usize, pub rgba: Vec<u8>, pub color: bool }
-
 struct Face { face: IDWriteFontFace, upem: f32, ptr: usize }
-#[derive(Clone, PartialEq, Debug)]
-pub struct Spec { pub family: String, pub size: f32, pub weight: i32, pub line: f32, pub width: f32, pub ligatures: bool, pub features: String }
 
 pub struct Fonts {
     dw: IDWriteFactory4,
@@ -355,8 +345,6 @@ impl Fonts {
         }
     }
 }
-/// Кусок строки с одним начертанием.
-pub struct Part { pub text: Vec<u16>, pub cols: Vec<u32>, pub widths: Vec<u8>, pub bold: bool, pub italic: bool, pub builtin: Option<u32> }
 
 /// "ss01, zero, -calt, cv02=2"
 fn parse_features(s: &str) -> Vec<DWRITE_FONT_FEATURE> {

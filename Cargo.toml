@@ -4,15 +4,14 @@ version = "0.1.0"
 edition = "2024"
 license = "GPL-2.0-or-later"
 repository = "https://github.com/RedArtem39/iskra"
-description = "Терминал для Windows: свой VT-парсер, рендер на D3D11, картинки, шейдеры, dual Kawase"
+description = "Терминал для Windows и Linux: свой VT-парсер, рендер на D3D11 и OpenGL, картинки, шейдеры, dual Kawase"
 default-run = "iskra"
 
 [dependencies]
 miniz_oxide = "0.8"
 unicode-width = "0.2"
-naga = { version = "22.1", features = ["glsl-in", "hlsl-out"] }
 
-[dependencies.windows]
+[target.'cfg(windows)'.dependencies.windows]
 version = "0.62"
 features = [
   "Win32_Foundation", "Win32_Security", "Win32_System_Console", "Win32_System_Pipes", "Win32_System_Threading",
@@ -24,13 +23,30 @@ features = [
   "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem",
 ]
 
-[dependencies.windows-numerics]
+[target.'cfg(windows)'.dependencies.windows-numerics]
 version = "0.3"
 
-[dependencies.windows-core]
+[target.'cfg(windows)'.dependencies.windows-core]
 version = "0.62"
 
-[build-dependencies]
+[target.'cfg(windows)'.dependencies.naga]
+version = "22.1"
+features = ["glsl-in", "hlsl-out"]
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }
+glutin = { version = "0.32", default-features = false, features = ["egl", "wayland", "x11"] }
+glow = "0.16"
+raw-window-handle = "0.6"
+smithay-clipboard = "0.7"
+arboard = { version = "3", default-features = false }
+fontdb = { version = "0.23", features = ["fontconfig"] }
+rustybuzz = "0.20"
+swash = "0.2"
+image_rs = { package = "image", version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+
+[target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
 
 [profile.release]

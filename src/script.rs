@@ -33,7 +33,7 @@ pub fn run(path: &str) -> i32 {
                 let Some(vk) = vk_of(k) else { bad(format!("клавиша {k}")); continue };
                 let ch: Vec<u16> = match vk { 13 => vec![13], 8 => vec![8], 9 => vec![9], 27 => vec![27], 32 => vec![32], 65..=90 if a.mods.ctrl => vec![vk - 64], 65..=90 => vec![vk + if a.mods.shift { 0 } else { 32 }], _ => vec![] };
                 let st = (a.mods.ctrl as u32) << 3 | (a.mods.shift as u32) << 4 | (a.mods.alt as u32) << 1;
-                let (sc, ext) = (unsafe { windows::Win32::UI::Input::KeyboardAndMouse::MapVirtualKeyW(vk as u32, Default::default()) } as u16, (33..=46).contains(&vk));
+                let (sc, ext) = (crate::win::scan_code(vk), (33..=46).contains(&vk));
                 a.key(vk, sc, &ch, ext, 1, st);
                 a.key_up(vk, sc, ch.first().copied().unwrap_or(0), ext, st);
                 a.mods = Mods::default();

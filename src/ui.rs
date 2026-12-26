@@ -30,7 +30,7 @@ const THEME_NAME: usize = THEME + 20;
 const COLORS: [&str; 20] = ["Чёрный", "Красный", "Зелёный", "Жёлтый", "Синий", "Пурпурный", "Голубой", "Белый", "Яркий чёрный", "Яркий красный", "Яркий зелёный", "Яркий жёлтый", "Яркий синий", "Яркий пурпурный", "Яркий голубой", "Яркий белый", "Текст", "Фон", "Курсор", "Выделение"];
 /// Имя программы, если строка целиком и есть путь к файлу. Путь с пробелами может быть в кавычках.
 fn program(s: &str) -> Option<String> {
-    let s = expand(s.trim().trim_matches('"'));
+    let s = crate::win::expand(s.trim().trim_matches('"'));
     let p = std::path::Path::new(&s);
     (p.is_absolute() && p.is_file()).then(|| p.file_stem().unwrap_or_default().to_string_lossy().into_owned())
 }
@@ -377,6 +377,7 @@ impl App {
         let def = Config::default();
         let mut sec = "";
         for (i, it) in ITEMS.iter().enumerate() {
+            if cfg!(unix) && matches!(it.key, "blur_radius" | "blur_saturation" | "blur_grain") { continue; } // размывает композитор, по своим настройкам
             if it.section != sec {
                 sec = it.section;
                 if !ys.is_empty() { y += self.px(18.0); }

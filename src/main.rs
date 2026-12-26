@@ -1,16 +1,25 @@
-#![windows_subsystem = "windows"]
+#![cfg_attr(windows, windows_subsystem = "windows")]
 #![allow(static_mut_refs)]
 mod app;
 mod boxes;
 mod config;
+mod draw;
+#[cfg_attr(unix, path = "linux/font.rs")]
 mod font;
+#[cfg_attr(unix, path = "linux/gfx.rs")]
 mod gfx;
+mod glyph;
+#[cfg(unix)]
+#[path = "linux/hlsl.rs"]
+mod hlsl;
 mod image;
+#[cfg_attr(unix, path = "linux/pty.rs")]
 mod pty;
 mod script;
 mod term;
 mod ui;
 mod vt;
+#[cfg_attr(unix, path = "linux/win.rs")]
 mod win;
 
 pub static SHADERS: &[(&str, &str)] = &[
@@ -54,7 +63,9 @@ fn main() {
             "--script" => { first_run(); std::process::exit(script::run(&args.next().unwrap_or_default())); }
             "-d" | "--dir" => dir = args.next(),
             "-e" | "--" => {
-                let v: Vec<String> = args.by_ref().map(|a| if a.contains([' ', '\t']) && !a.contains('"') { format!("\"{a}\"") } else { a }).collect();
+                let v: Vec<String> = args.by_ref().collect();
+                // Одну строку в Linux принято отдавать оболочке как есть: -e "htop -d 5"
+                let v = if cfg!(unix) && v.len() == 1 { v } else { v.into_iter().map(win::quote).collect() };
                 if !v.is_empty() { cmd = Some(v.join(" ")); }
             }
             // Папка первым аргументом: так запускает «Открыть в терминале»
@@ -65,6 +76,6 @@ fn main() {
     first_run();
     let (cfg, bad) = config::Config::load();
     if let Err(e) = win::run(cfg, bad, cmd, dir) {
-        unsafe { windows::Win32::UI::WindowsAndMessaging::MessageBoxW(None, windows::core::PCWSTR(pty::wide(&format!("Не удалось запустить: {e}")).as_ptr()), windows::core::w!("Iskra"), Default::default()); }
+        win::fatal(&format!("Не удалось запустить: {e}"));
     }
 }

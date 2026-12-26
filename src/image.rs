@@ -1,8 +1,8 @@
 //! Картинки: Sixel, протокол Kitty, декодирование файлов через WIC.
 use std::collections::HashMap;
 use std::sync::Arc;
-use windows::Win32::Graphics::Imaging::*;
-use windows::Win32::System::Com::*;
+#[cfg(windows)]
+use windows::Win32::{Graphics::Imaging::*, System::Com::*};
 
 pub struct Image {
     pub key: u64,
@@ -127,7 +127,20 @@ fn hls(h: u32, l: u32, s: u32) -> [u8; 3] {
     [r, g, b].map(|v| ((v + m) * 255.0).round() as u8)
 }
 
+#[cfg(unix)]
+pub fn decode(bytes: &[u8]) -> Option<Image> {
+    let r = image_rs::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
+    let (w, h) = image_rs::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?.into_dimensions().ok()?;
+    if w == 0 || h == 0 || w as u64 * h as u64 > 100 << 20 || w > 16384 || h > 16384 { return None; }
+    Some(Image { key: next_key(), w, h, rgba: r.decode().ok()?.into_rgba8().into_raw() })
+}
+#[cfg(unix)]
+pub fn save_png(path: &str, w: u32, h: u32, bgra: &[u8]) -> Result<(), String> {
+    let v = bgra.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0], p[3]]).collect();
+    image_rs::RgbaImage::from_raw(w, h, v).ok_or("размер")?.save_with_format(path, image_rs::ImageFormat::Png).map_err(|e| e.to_string())
+}
 /// PNG, JPEG, GIF (первый кадр), WebP и всё, что умеет WIC.
+#[cfg(windows)]
 pub fn decode(bytes: &[u8]) -> Option<Image> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -146,6 +159,7 @@ pub fn decode(bytes: &[u8]) -> Option<Image> {
         Some(Image { key: next_key(), w, h, rgba })
     }
 }
+#[cfg(windows)]
 pub fn save_png(path: &str, w: u32, h: u32, bgra: &[u8]) -> windows::core::Result<()> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);

@@ -23,9 +23,54 @@ use windows::Win32::UI::Input::Ime::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{HRESULT, PCWSTR, Result, s, w};
+use windows::core::{HRESULT, PCWSTR, s, w};
+pub use windows::core::Result;
+
+pub type Window = HWND;
+const WM_OUTPUT: u32 = WM_APP + 1;
+const WM_EXITED: u32 = WM_APP + 2;
+/// Весть окну из потоков вкладки.
+#[derive(Clone, Copy)]
+pub struct Poster(isize);
+impl Poster {
+    pub fn new(h: Option<&Window>) -> Poster { Poster(h.map_or(0, |h| h.0 as isize)) }
+    fn post(&self, m: u32, w: usize, l: isize) { if self.0 != 0 { unsafe { let _ = PostMessageW(Some(HWND(self.0 as _)), m, WPARAM(w), LPARAM(l)); } } }
+    pub fn output(&self) { self.post(WM_OUTPUT, 0, 0); }
+    pub fn exited(&self, uid: u64, code: u32) { self.post(WM_EXITED, uid as usize, code as isize); }
+}
 
 // ---- буфер обмена и сведения о системе
+
+pub fn home() -> Option<String> { std::env::var("USERPROFILE").ok() }
+/// Подставляет переменные среды: %USERPROFILE%\x. Незнакомые оставляет как есть.
+pub fn expand(s: &str) -> String {
+    let (mut out, mut rest) = (String::new(), s);
+    while let Some(a) = rest.find('%') {
+        out += &rest[..a];
+        rest = &rest[a + 1..];
+        match rest.find('%').and_then(|b| std::env::var(&rest[..b]).ok().map(|v| (b, v))) { Some((b, v)) => { out += &v; rest = &rest[b + 1..]; } None => out.push('%') }
+    }
+    out + rest
+}
+/// Аргумент из нашей командной строки для чужой.
+pub fn quote(a: String) -> String { if a.contains([' ', '\t']) && !a.contains('"') { format!("\"{a}\"") } else { a } }
+pub fn fatal(s: &str) { unsafe { MessageBoxW(None, PCWSTR(wide(s).as_ptr()), w!("Iskra"), Default::default()); } }
+pub fn command(s: &str) -> String { expand(s) }
+/// Оболочки, найденные в системе: название и команда.
+pub fn shells() -> Vec<(String, String)> {
+    let mut v: Vec<(String, String)> = vec![];
+    let env = |k: &str| std::env::var(k).unwrap_or_default();
+    let pwsh = format!("{}\\PowerShell\\7\\pwsh.exe", env("ProgramFiles"));
+    if std::path::Path::new(&pwsh).exists() { v.push(("PowerShell 7".into(), format!("\"{pwsh}\" -NoLogo"))); }
+    let sys = format!("{}\\System32", env("SystemRoot"));
+    v.push(("PowerShell".into(), format!("{sys}\\WindowsPowerShell\\v1.0\\powershell.exe -NoLogo")));
+    v.push(("Командная строка".into(), format!("{sys}\\cmd.exe")));
+    let bash = format!("{}\\Git\\bin\\bash.exe", env("ProgramFiles"));
+    if std::path::Path::new(&bash).exists() { v.push(("Git Bash".into(), format!("\"{bash}\" -i -l"))); }
+    for d in wsl_distros() { let q = d.replace('"', ""); v.push((d, format!("{sys}\\wsl.exe -d \"{q}\" --cd ~"))); }
+    v
+}
+pub fn scan_code(vk: u16) -> u16 { unsafe { MapVirtualKeyW(vk as u32, Default::default()) as u16 } }
 
 pub fn set_clipboard(h: HWND, s: &str) {
     unsafe {
@@ -81,7 +126,7 @@ fn monitor(h: HWND) -> MONITORINFO {
         m
     }
 }
-pub fn wsl_distros() -> Vec<String> {
+fn wsl_distros() -> Vec<String> {
     let mut v = vec![];
     unsafe {
         let mut k = HKEY::default();

@@ -1,0 +1,54 @@
+run C:\Windows\System32\cmd.exe /q /k prompt $G
+waitfor >
+do settings
+wait 400
+hit Nav(8)
+wait 500
+hit ProfileAdd
+wait 400
+type Мой sh
+key tab
+type /bin/sh -c "echo привет-$PWD; sleep 30"
+key tab
+type $ISKRA_USR/
+key enter
+wait 500
+shot out/pr-1.png
+# не потерялся основной, запуск идёт в нужной папке
+expect profile bash
+hit ProfileRun(0)
+waitfor привет-/usr
+# правка найденного делает свою копию, переименование основного его не сбивает
+hit ProfileCopy("bash")
+wait 300
+type Рабочий
+key enter
+expect profile Рабочий
+wait 500
+shot out/pr-2.png
+# щелчок мимо сохраняет, удаление со второго раза
+hit ProfileDelete(1)
+hit ProfileDelete(1)
+expect profile bash
+wait 100
+hit ProfileEdit(0)
+wait 100
+wait 700
+shot out/pr-3.png
+do settings
+wait 300
+do settings
+wait 500
+# вставленный путь действует сразу, без Enter; Esc возвращает прежнее
+hit Nav(8)
+wait 400
+hit ProfileAdd
+wait 300
+type rush
+key tab
+type echo СРАЗУ; sleep 30
+wait 200
+shot out/pr-4.png
+hit ProfileRun(1)
+waitfor СРАЗУ
+wait 600

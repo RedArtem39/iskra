@@ -2,11 +2,33 @@
 #[path = "../image.rs"]
 #[allow(dead_code)]
 mod image;
+#[cfg(windows)]
 #[path = "../pty.rs"]
 #[allow(dead_code)]
 mod pty;
 use std::io::Write;
+#[cfg(windows)]
 use windows::Win32::System::Console::*;
+
+/// Ширина терминала в столбцах.
+#[cfg(unix)]
+fn columns() -> u32 {
+    let mut s: libc::winsize = unsafe { std::mem::zeroed() };
+    if unsafe { libc::ioctl(1, libc::TIOCGWINSZ, &mut s) } == 0 && s.ws_col > 0 { s.ws_col as u32 } else { 80 }
+}
+#[cfg(windows)]
+fn columns() -> u32 {
+    let mut cols = 80;
+    unsafe {
+        if let Ok(h) = GetStdHandle(STD_OUTPUT_HANDLE) {
+            let mut m = CONSOLE_MODE(0);
+            if GetConsoleMode(h, &mut m).is_ok() { let _ = SetConsoleMode(h, m | ENABLE_VIRTUAL_TERMINAL_PROCESSING); }
+            let mut i = CONSOLE_SCREEN_BUFFER_INFO::default();
+            if GetConsoleScreenBufferInfo(h, &mut i).is_ok() { cols = (i.srWindow.Right - i.srWindow.Left + 1) as u32; }
+        }
+    }
+    cols
+}
 
 fn base64(d: &[u8]) -> Vec<u8> {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -21,15 +43,7 @@ fn main() {
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() { if a == "-w" { width = it.next().and_then(|w| w.parse::<u32>().ok()); } else { files.push(a); } }
     if files.is_empty() { eprintln!("icat [-w столбцов] файл..."); std::process::exit(2); }
-    let mut cols = 80;
-    unsafe {
-        if let Ok(h) = GetStdHandle(STD_OUTPUT_HANDLE) {
-            let mut m = CONSOLE_MODE(0);
-            if GetConsoleMode(h, &mut m).is_ok() { let _ = SetConsoleMode(h, m | ENABLE_VIRTUAL_TERMINAL_PROCESSING); }
-            let mut i = CONSOLE_SCREEN_BUFFER_INFO::default();
-            if GetConsoleScreenBufferInfo(h, &mut i).is_ok() { cols = (i.srWindow.Right - i.srWindow.Left + 1) as u32; }
-        }
-    }
+    let cols = columns();
     let mut code = 0;
     let mut out = std::io::stdout().lock();
     for f in files {

@@ -1,0 +1,47 @@
+run C:\Windows\System32\cmd.exe /q /k prompt $G
+waitfor >
+do settings
+wait 300
+hit Nav(8)
+wait 400
+# путь вставлен в название: становится командой
+clip "/usr/bin/python3"
+hit ProfileAdd
+wait 300
+key ctrl+v
+wait 200
+hit ProfileRun(0)
+waitfor Python 3
+hit ProfileDelete(0)
+hit ProfileDelete(0)
+wait 100
+# путь вставлен в папку: тоже команда, папка остаётся пустой
+hit ProfileAdd
+wait 300
+key tab
+key tab
+key ctrl+v
+wait 200
+shot out/pf2.png
+hit ProfileRun(0)
+waitfor Python 3
+hit ProfileDelete(0)
+hit ProfileDelete(0)
+wait 100
+# вставка всеми способами, в терминал ничего не утекает
+hit ProfileAdd
+wait 300
+key tab
+key shift+insert
+key ctrl+a
+key ctrl+v
+key ctrl+x
+key ctrl+b
+rclick 1030 295
+key ctrl+c
+wait 200
+shot out/pf.png
+expect clip "/usr/bin/python3"
+hit Profile("bash")
+expect profile bash
+wait 700

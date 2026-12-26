@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Iskra
+GenericName=Terminal
+GenericName[uk]=Термінал
+GenericName[ru]=Терминал
+Exec=iskra
+Icon=iskra
+Terminal=false
+Categories=System;TerminalEmulator;
+StartupWMClass=iskra
+X-TerminalArgExec=-e
+X-TerminalArgDir=-d

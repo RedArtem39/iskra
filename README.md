@@ -1,16 +1,17 @@
 # Iskra
 
-Терминал для Windows на Rust: свой VT-парсер, рендер на D3D11 и DirectWrite, картинки, шейдеры, прозрачность и блюр.
-Один exe, ставить ничего не нужно.
+Терминал для Windows и Linux на Rust: свой VT-парсер, рендер на видеокарте, картинки, шейдеры, прозрачность и блюр.
+Один файл, ставить ничего не нужно.
 
 ![Северное сияние](docs/aurora.png)
 
 ## Что умеет
 
-- PowerShell, cmd, WSL, Git Bash, vim и всё остальное, что работает через ConPTY
+- Windows: PowerShell, cmd, WSL, Git Bash и всё остальное, что работает через ConPTY; рендер на D3D11 и DirectWrite
+- Linux: любая оболочка, Wayland и X11; рендер на OpenGL 3.3 или ES 3.1
 - Вкладки в четырёх стилях, поиск, ссылки по Ctrl+клик, выделение с прокруткой
 - Лигатуры, цветные эмодзи, CJK, своя отрисовка рамок и блоков
-- Картинки: Sixel и протокол Kitty, `icat.exe` в комплекте
+- Картинки: Sixel и протокол Kitty, `icat` в комплекте
 - Свои шейдеры: формат Windows Terminal (HLSL), Ghostty и Shadertoy (GLSL с `mainImage`)
 - Прозрачность, dual Kawase, плавные курсор и прокрутка
 - Настройки в окне, применяются сразу; то же самое лежит в `config.toml`
@@ -19,13 +20,29 @@
 
 ## Сборка
 
-Нужны Rust и MSVC.
-
 ```
 cargo build --release
 ```
 
-Готовое: `target/release/iskra.exe` и `icat.exe`.
+Готовое: `iskra` и `icat` в `target/release`. В Windows кроме Rust нужен MSVC, в Linux компилятор C (`gcc`).
+
+Чтобы Iskra появилась в меню Linux:
+
+```
+install -Dm755 -t ~/.local/bin target/release/iskra target/release/icat
+install -Dm644 -t ~/.local/share/applications assets/linux/iskra.desktop
+install -Dm644 -t ~/.local/share/icons/hicolor/256x256/apps assets/linux/iskra.png
+```
+
+## Linux
+
+- Для работы нужны `libEGL`, `libwayland-client`, `libwayland-egl`, `libxkbcommon` (под X11 ещё `libxkbcommon-x11`) и любой моноширинный шрифт. Они есть в любой системе с рабочим столом.
+- Настройки в `~/.config/iskra`, шрифты можно класть в `~/.config/iskra/fonts`.
+- Выделенное мышью вставляется средней кнопкой. Новая вкладка открывается в папке текущей.
+- Команду запускает `sh`, запуск программы: `iskra -e htop -d 5`, запуск в папке: `iskra -d папка`.
+- Блюр под окном делает композитор: в Hyprland правилами окна, в KDE сам по просьбе Iskra.
+- Шейдеры HLSL переводятся в GLSL на лету, поэтому один файл работает в обеих системах.
+- Перетаскивание файлов в окно работает только под X11.
 
 ## Клавиши
 
@@ -39,7 +56,7 @@ cargo build --release
 | Ctrl + / − / 0 | размер шрифта |
 | F11 | полный экран |
 
-Меняются в разделе `[keys]` файла `%APPDATA%\Iskra\config.toml`.
+Меняются в разделе `[keys]` файла `%APPDATA%\Iskra\config.toml`, в Linux `~/.config/iskra/config.toml`. Дальше пути для Windows, в Linux всё лежит так же.
 Если полоса вкладок скрыта, кнопки окна выезжают у правого верхнего края.
 
 ## Темы
@@ -50,7 +67,8 @@ cargo build --release
 ## Профили
 
 Настройки, раздел «Профили»: добавить свой, изменить, проверить кнопкой «Запустить», удалить, выбрать основной. PowerShell, cmd, Git Bash и дистрибутивы WSL находятся сами; карандаш у найденного делает его копию для правки.
-В команде и папке работают переменные вида `%USERPROFILE%`. В файле это таблицы `[[profile]]` с полями `name`, `command`, `dir`.
+В Linux сами находятся оболочки из `/etc/shells`, первой идёт ваша.
+В команде и папке работают переменные вида `%USERPROFILE%`, в Linux `~` и `$HOME`. В файле это таблицы `[[profile]]` с полями `name`, `command`, `dir`.
 
 ## Шейдеры
 
@@ -70,7 +88,7 @@ cargo build --release
 
 ## Блюр
 
-Живой блюр того, что под окном, даёт [dwmx](https://github.com/RedArtem39/dwmx). Без него Iskra размывает обои сама.
+В Windows живой блюр того, что под окном, даёт [dwmx](https://github.com/RedArtem39/dwmx). Без него Iskra размывает обои сама.
 
 ## Известное
 
@@ -81,7 +99,8 @@ cargo build --release
 
 - `cargo test --bin iskra`
 - Без окна: `ISKRA_CONFIG_DIR=папка iskra.exe --script tests/s/mouse.txt`, команды описаны в `src/script.rs`. В части сценариев зашиты пути моей машины.
-- Настоящее окно за краем экрана: `python tests/window.py target/release/iskra.exe`
+- Linux: `tests/linux.sh` (тесты и сценарии), `tests/linux-window.sh` (окно в Sway без экрана), `tests/linux-x11.sh` (Xvfb)
+- Windows, настоящее окно за краем экрана: `python tests/window.py target/release/iskra.exe`
 
 ## Чужое
 

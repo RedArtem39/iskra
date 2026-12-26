@@ -11,13 +11,9 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::*};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::*;
-use windows::Win32::UI::WindowsAndMessaging::*;
+use crate::win::{self, Poster, Window};
 
-pub const WM_OUTPUT: u32 = WM_APP + 1;
-pub const WM_EXITED: u32 = WM_APP + 2;
-
-pub struct Shared { pub term: Mutex<Term>, want: AtomicBool, posted: AtomicBool, hwnd: isize, pub bytes: AtomicU64 }
+pub struct Shared { pub term: Mutex<Term>, want: AtomicBool, posted: AtomicBool, poster: Poster, pub bytes: AtomicU64 }
 impl Shared {
     /// Блокировка для окна: читающий поток уступает, иначе при потоке вывода окно голодает.
     pub fn lock(&self) -> MutexGuard<'_, Term> {
@@ -60,7 +56,7 @@ pub enum Btn { Left, Right, Middle }
 pub enum Ask { Close, Minimize, Maximize, Fullscreen, NewWindow, Look, Beep, Open(String), Progress(u8, u8) }
 
 pub struct App {
-    pub hwnd: Option<HWND>,
+    pub hwnd: Option<Window>,
     pub gfx: Gfx,
     pub fonts: Fonts,
     ui_cache: HashMap<(String, u32, u8), Rc<(Vec<Shaped>, f32)>>,
@@ -117,6 +113,7 @@ pub struct App {
     image_key: (String, u32),
     wall_key: (String, u32),
     pub wallpaper_path: String,
+    pub preedit: String, // недописанный слог IME; в Windows его рисует система
     report_cell: (usize, usize),
     wheel: f32,
 }
@@ -128,16 +125,16 @@ fn ease(from: f32, to: f32, dt: f32, time: f32) -> f32 {
 pub fn hex(s: &str) -> Option<u32> { parse_color(s) }
 
 impl App {
-    pub fn new(hwnd: Option<HWND>, cfg: Config, w: u32, h: u32, dpi: f32) -> windows::core::Result<App> {
+    pub fn new(hwnd: Option<Window>, cfg: Config, w: u32, h: u32, dpi: f32) -> win::Result<App> {
         let themes = config::themes();
-        let gfx = Gfx::new(hwnd, w, h)?;
+        let gfx = Gfx::new(hwnd.clone(), w, h)?;
         let fonts = Fonts::new(spec(&cfg, dpi))?;
         let now = Instant::now();
         let mut a = App {
             hwnd, gfx, fonts, ui_cache: HashMap::new(), theme: themes[0].clone(), themes, cfg, tabs: vec![], active: 0, size: (w as f32, h as f32), dpi, focused: true, maximized: false, fullscreen: false,
             live_blur: false, origin: (0.0, 0.0), mouse: (-1.0, -1.0), mods: Mods::default(), drag: Drag::None, click: (now, 0.0, 0.0, 0), hot: vec![], panel: Panel::default(), island: 0.0, select_step: now, menu: None, search: None, paste_ask: None,
             asks: vec![], profiles: vec![], posts: vec![], shader_errors: HashMap::new(), notes: vec![], dirty: true, animating: false, held: false, just_clicked: false, sh_mouse: [0.0; 4], clicks: [[0.0, 0.0, -100.0, 0.0]; 4], trail: [[0.0, 0.0, -100.0, 0.0]; 32], last: now, start: now, activity: now, flash: None, scroll_seen: now - Duration::from_secs(9),
-            corners: None, cursor_now: [0.0; 4], cursor_prev: [0.0; 4], cursor_at: 0.0, frames: 0, hover_link: None, clip: None, save_at: None, theme_unsaved: None, image_key: Default::default(), wall_key: Default::default(), wallpaper_path: String::new(), report_cell: (0, 0), wheel: 0.0,
+            corners: None, cursor_now: [0.0; 4], cursor_prev: [0.0; 4], cursor_at: 0.0, frames: 0, hover_link: None, clip: None, save_at: None, theme_unsaved: None, image_key: Default::default(), wall_key: Default::default(), wallpaper_path: String::new(), preedit: String::new(), report_cell: (0, 0), wheel: 0.0,
         };
         a.apply(None);
         Ok(a)
@@ -188,7 +185,7 @@ impl App {
             self.wall_key = k;
         }
     }
-    fn picture(&self, path: &str, blur: f32) -> Option<(windows::Win32::Graphics::Direct3D11::ID3D11ShaderResourceView, u32, u32)> {
+    fn picture(&self, path: &str, blur: f32) -> Option<Picture> {
         if path.is_empty() { return None; }
         let img = crate::image::decode(&std::fs::read(path).ok()?)?;
         self.gfx.kawase(&img, blur * img.h as f32 / self.size.1.max(1.0)).ok()
@@ -221,15 +218,15 @@ impl App {
     pub fn open(&mut self, p: Profile, cwd: Option<String>) {
         static UID: AtomicU64 = AtomicU64::new(1);
         let (cols, rows) = self.grid(self.tabs.len() + 1);
-        let cwd = cwd.filter(|d| !d.is_empty()).or(Some(expand(&p.dir)).filter(|d| !d.is_empty())).or(std::env::var("USERPROFILE").ok());
-        let pty = match Pty::spawn(&expand(&p.command), cwd.as_deref(), cols as u16, rows as u16) { Ok(p) => p, Err(e) => { self.note(format!("Не удалось запустить «{}»: {}", p.command, e.message())); return; } };
+        let cwd = cwd.filter(|d| !d.is_empty()).or(Some(win::expand(&p.dir)).filter(|d| !d.is_empty())).or(win::home());
+        let pty = match Pty::spawn(&win::command(&p.command), cwd.as_deref(), cols as u16, rows as u16) { Ok(p) => p, Err(e) => { self.note(format!("Не удалось запустить «{}»: {}", p.command, e.message())); return; } };
         let mut term = Term::new(cols, rows, self.cfg.history as usize);
         term.theme = self.theme.table();
         term.cwd = cwd;
         term.writer = Some(pty.writer.clone());
-        let sh = Arc::new(Shared { term: Mutex::new(term), want: AtomicBool::new(false), posted: AtomicBool::new(false), hwnd: self.hwnd.map_or(0, |h| h.0 as isize), bytes: AtomicU64::new(0) });
+        let sh = Arc::new(Shared { term: Mutex::new(term), want: AtomicBool::new(false), posted: AtomicBool::new(false), poster: Poster::new(self.hwnd.as_ref()), bytes: AtomicU64::new(0) });
         let uid = UID.fetch_add(1, SeqCst);
-        reader(sh.clone(), pty.output, pty.process, uid);
+        reader(sh.clone(), pty.output.clone(), pty.process.clone(), uid);
         let at = if self.tabs.is_empty() { 0 } else { self.active + 1 };
         let x = self.tabs.get(self.active).map_or(0.0, |t| t.x + t.w);
         self.tabs.insert(at, Tab { uid, sh, pty, title: p.name.clone(), profile: p, scroll: 0.0, pos: 0.0, seen_top: 0, sel: None, exited: None, progress: (0, 0), alert: false, x, w: if self.cfg.animations { 0.0 } else { -1.0 } });
@@ -243,7 +240,7 @@ impl App {
     fn cwd_for(&self, p: &Profile) -> Option<String> {
         let t = self.tabs.get(self.active)?;
         // Папку текущей вкладки знаем, только если оболочка её сообщает
-        if t.profile.name == p.name { t.sh.lock().cwd.clone() } else { None }
+        if t.profile.name == p.name { t.pty.cwd().or_else(|| t.sh.lock().cwd.clone()) } else { None }
     }
     pub fn go(&mut self, i: usize) {
         if i >= self.tabs.len() { return; }
@@ -474,8 +471,8 @@ impl App {
 
     // ---- буфер обмена
 
-    pub fn set_clip(&mut self, s: &str) { if self.hwnd.is_some() { crate::win::set_clipboard(self.hwnd.unwrap(), s); } else { self.clip = Some(s.into()); } }
-    pub fn get_clip(&self) -> Option<String> { match self.hwnd { Some(h) => crate::win::get_clipboard(h), None => self.clip.clone() } }
+    pub fn set_clip(&mut self, s: &str) { if let Some(h) = &self.hwnd { win::set_clipboard(h.clone(), s); } else { self.clip = Some(s.into()); } }
+    pub fn get_clip(&self) -> Option<String> { match &self.hwnd { Some(h) => win::get_clipboard(h.clone()), None => self.clip.clone() } }
     pub fn selected(&self) -> Option<String> {
         let t = self.tabs.get(self.active)?;
         let s = t.sel?;
@@ -628,11 +625,19 @@ impl App {
                 });
                 drop(m);
                 self.drag = if n == 1 { Drag::Select } else { Drag::None };
+                if n > 1 { self.primary(); }
                 if n > 1 && self.cfg.copy_on_select { if let Some(s) = self.selected() { self.set_clip(&s); } }
             }
+            #[cfg(unix)]
+            Btn::Middle => if let Some(s) = self.hwnd.clone().and_then(win::get_primary) { self.paste(&s); },
             Btn::Right if self.cfg.right_click == "paste" => if !self.copy() { if let Some(s) = self.get_clip() { self.paste(&s); } },
             _ => {}
         }
+    }
+    /// Второй буфер Linux: выделил мышью, вставил средней кнопкой.
+    fn primary(&self) {
+        #[cfg(unix)]
+        if let (Some(w), Some(s)) = (self.hwnd.clone(), self.selected()) { win::set_primary(w, &s); }
     }
     pub fn moved(&mut self, x: f32, y: f32) {
         if (x, y) == self.mouse { return; }
@@ -662,7 +667,8 @@ impl App {
             Drag::Report(n) => { self.mouse_report(n, x, y, false); }
             Drag::Select => {
                 if self.tabs.get(self.active).and_then(|t| t.sel).is_some_and(|s| s.a == s.b) { self.tabs[self.active].sel = None; }
-                else if self.cfg.copy_on_select && b == Btn::Left { if let Some(s) = self.selected() { self.set_clip(&s); } }
+                else { self.primary(); }
+                if self.cfg.copy_on_select && b == Btn::Left { if let Some(s) = self.selected() { self.set_clip(&s); } }
             }
             _ => {}
         }
@@ -757,7 +763,7 @@ impl App {
         self.ui_cache.insert(k, r.clone());
         r
     }
-    pub fn draw(&mut self) -> windows::core::Result<()> {
+    pub fn draw(&mut self) -> win::Result<()> {
         let now = Instant::now();
         let dt = (now - self.last).as_secs_f32().min(0.1);
         self.last = now;
@@ -769,6 +775,14 @@ impl App {
         self.draw_back(&mut l);
         if !self.tabs.is_empty() { self.draw_term(&mut l, dt); }
         self.draw_ui(&mut ui, dt);
+        if !self.preedit.is_empty() {
+            let (s, h) = (self.preedit.clone(), self.fonts.cell.1 as f32);
+            let t = self.ui_text(&s, h * 0.72 / self.dpi, false, false);
+            let (x, y) = (self.cursor_now[0].min(self.size.0 - t.1 - 6.0).max(0.0), self.cursor_now[1]);
+            ui.rect(Rect::new(x, y, t.1 + 6.0, h), rgba(self.theme.selection, 1.0));
+            ui.rect(Rect::new(x, y + h - 2.0, t.1 + 6.0, 2.0), rgba(self.theme.cursor, 1.0));
+            self.gfx.text(&mut ui, &self.fonts, &t.0, x + 3.0, y + self.fonts.baseline, rgba(self.theme.fg, 1.0));
+        }
         self.frames += 1;
         let time = (now - self.start).as_secs_f32();
         // z > 0, пока кнопка нажата; w > 0 только в кадре нажатия
@@ -788,7 +802,7 @@ impl App {
         if !self.focused { a *= self.cfg.opacity_inactive; }
         if let Some((_, w, h)) = &self.gfx.wallpaper {
             // Обои стоят на мониторе, окно по ним ездит
-            let (mw, mh) = crate::win::monitor_size(self.hwnd).unwrap_or(self.size);
+            let (mw, mh) = win::monitor_size(self.hwnd.clone()).unwrap_or(self.size);
             let k = (mw / *w as f32).max(mh / *h as f32);
             let (sw, sh) = (*w as f32 * k, *h as f32 * k);
             l.image(full, [(self.origin.0 + (sw - mw) / 2.0) / sw, (self.origin.1 + (sh - mh) / 2.0) / sh, full.w / sw, full.h / sh], Tex::Wallpaper, 1.0);
@@ -1068,30 +1082,18 @@ fn spec(c: &Config, dpi: f32) -> Spec {
 }
 fn reader(sh: Arc<Shared>, out: Handle, process: Handle, uid: u64) {
     // Два потока на вкладку: один читает вывод, другой ждёт конца процесса
-    let post = |hwnd: isize, m, w, l| if hwnd != 0 { unsafe { let _ = PostMessageW(Some(HWND(hwnd as _)), m, WPARAM(w), LPARAM(l)); } };
-    let h = sh.hwnd;
-    let mut own = HANDLE::default();
-    unsafe {
-        use windows::Win32::System::Threading::*;
-        let me = GetCurrentProcess();
-        // Своя копия дескриптора: вкладку могут закрыть раньше, чем поток дождётся
-        if DuplicateHandle(me, process.0, me, &mut own, 0, false, DUPLICATE_SAME_ACCESS).is_ok() {
-            let own = Handle(own);
-            std::thread::spawn(move || {
-                let own = own;
-                WaitForSingleObject(own.0, INFINITE);
-                let mut code = 0;
-                let _ = GetExitCodeProcess(own.0, &mut code);
-                let _ = CloseHandle(own.0);
-                std::thread::sleep(Duration::from_millis(80)); // последний вывод ещё в пути
-                post(h, WM_EXITED, uid as usize, code as isize);
-            });
-        }
+    let post = sh.poster.clone();
+    if let Some(end) = pty::end(process) {
+        std::thread::spawn(move || {
+            let code = end();
+            std::thread::sleep(Duration::from_millis(80)); // последний вывод ещё в пути
+            post.exited(uid, code);
+        });
     }
     std::thread::spawn(move || {
         let mut p = Parser::default();
         let mut buf = vec![0u8; 1 << 17];
-        while let Some(n) = pty::read(out, &mut buf) {
+        while let Some(n) = pty::read(&out, &mut buf) {
             while sh.want.load(SeqCst) { std::thread::yield_now(); }
             let reply = {
                 let mut t = sh.term.lock().unwrap();
@@ -1101,9 +1103,9 @@ fn reader(sh: Arc<Shared>, out: Handle, process: Handle, uid: u64) {
             };
             sh.bytes.fetch_add(n as u64, Relaxed);
             if !reply.is_empty() { sh.answer(reply); }
-            if !sh.posted.swap(true, SeqCst) { post(h, WM_OUTPUT, 0, 0); }
+            if !sh.posted.swap(true, SeqCst) { sh.poster.output(); }
         }
-        unsafe { let _ = CloseHandle(out.0); }
+        pty::close(out);
     });
 }
 impl Shared {
@@ -1150,33 +1152,16 @@ fn legacy(vk: u16, chars: &[u16], m: Mods, t: &Modes) -> String {
     }
 }
 
-/// Подставляет переменные среды: %USERPROFILE%\x. Незнакомые оставляет как есть.
-pub fn expand(s: &str) -> String {
-    let (mut out, mut rest) = (String::new(), s);
-    while let Some(a) = rest.find('%') {
-        out += &rest[..a];
-        rest = &rest[a + 1..];
-        match rest.find('%').and_then(|b| std::env::var(&rest[..b]).ok().map(|v| (b, v))) { Some((b, v)) => { out += &v; rest = &rest[b + 1..]; } None => out.push('%') }
-    }
-    out + rest
-}
 /// Профили из настроек и найденные в системе.
 pub fn profiles(c: &Config) -> Vec<Profile> {
     let mut v = c.profiles.clone();
     v.retain(|p| !p.command.is_empty());
     let mut add = |name: &str, command: String| if !v.iter().any(|p| p.name == name) { v.push(Profile { name: name.into(), command, dir: String::new() }); };
-    let env = |k: &str| std::env::var(k).unwrap_or_default();
-    let pwsh = format!("{}\\PowerShell\\7\\pwsh.exe", env("ProgramFiles"));
-    if std::path::Path::new(&pwsh).exists() { add("PowerShell 7", format!("\"{pwsh}\" -NoLogo")); }
-    let sys = format!("{}\\System32", env("SystemRoot"));
-    add("PowerShell", format!("{sys}\\WindowsPowerShell\\v1.0\\powershell.exe -NoLogo"));
-    add("Командная строка", format!("{sys}\\cmd.exe"));
-    let bash = format!("{}\\Git\\bin\\bash.exe", env("ProgramFiles"));
-    if std::path::Path::new(&bash).exists() { add("Git Bash", format!("\"{bash}\" -i -l")); }
-    for d in crate::win::wsl_distros() { let q = d.replace('"', ""); add(&d, format!("{sys}\\wsl.exe -d \"{q}\" --cd ~")); }
+    for (n, c) in win::shells() { add(&n, c); }
     v
 }
 impl App {
+    #[cfg(windows)]
     pub fn replace_gfx(&mut self, g: Gfx) {
         self.gfx = g;
         (self.image_key, self.wall_key) = Default::default();

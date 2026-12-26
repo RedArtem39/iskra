@@ -1,3 +1,6 @@
+#[cfg(not(windows))]
+fn main() {}
+#[cfg(windows)]
 fn main() {
     println!("cargo:rerun-if-changed=assets/iskra.ico");
     let mut r = winresource::WindowsResource::new();

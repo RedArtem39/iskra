@@ -575,7 +575,7 @@ impl Term {
             1007 => m.alt_scroll = on,
             2004 => m.paste = on,
             2026 => self.sync = on.then(std::time::Instant::now),
-            9001 => m.win32_input = on,
+            9001 => m.win32_input = on && cfg!(windows),
             47 | 1047 => self.set_alt(on),
             1048 => if on { self.save() } else { self.restore() },
             1049 => if on { if !self.is_alt() { self.save(); } self.set_alt(true); } else if self.is_alt() { self.set_alt(false); self.restore(); },
@@ -890,8 +890,8 @@ impl Sink for Term {
             "110" | "111" | "112" => { self.palette.remove(&(code.parse::<usize>().unwrap() + 146)); }
             "7" => {
                 let p = rest.strip_prefix("file://").map(|p| p.split_once('/').map_or(p, |x| x.1)).unwrap_or(rest);
-                let p = percent(p).replace('/', "\\");
-                if p.as_bytes().get(1) == Some(&b':') { self.cwd = Some(p); }
+                let p = if cfg!(unix) { format!("/{}", percent(p).trim_start_matches('/')) } else { percent(p).replace('/', "\\") };
+                if cfg!(unix) || p.as_bytes().get(1) == Some(&b':') { self.cwd = Some(p); }
             }
             "8" => { let uri = rest.split_once(';').map_or("", |x| x.1).to_string(); self.link(&uri); }
             "9" => {

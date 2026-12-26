@@ -13,6 +13,24 @@ pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }
 
+/// Ожидание конца процесса на своей копии дескриптора: вкладку могут закрыть раньше, чем поток дождётся.
+pub fn end(process: Handle) -> Option<impl FnOnce() -> u32 + Send> {
+    unsafe {
+        let (me, mut own) = (GetCurrentProcess(), HANDLE::default());
+        DuplicateHandle(me, process.0, me, &mut own, 0, false, DUPLICATE_SAME_ACCESS).ok()?;
+        let own = Handle(own);
+        Some(move || {
+            let own = own;
+            WaitForSingleObject(own.0, INFINITE);
+            let mut code = 0;
+            let _ = GetExitCodeProcess(own.0, &mut code);
+            let _ = CloseHandle(own.0);
+            code
+        })
+    }
+}
+pub fn close(h: Handle) { unsafe { let _ = CloseHandle(h.0); } }
+
 #[derive(Clone, Copy)]
 pub struct Handle(pub HANDLE);
 unsafe impl Send for Handle {}
@@ -104,6 +122,8 @@ fn environment() -> Vec<u16> {
 }
 
 impl Pty {
+    /// Папку чужого процесса Windows не отдаёт, её сообщает сама оболочка.
+    pub fn cwd(&self) -> Option<String> { None }
     pub fn spawn(cmd: &str, cwd: Option<&str>, cols: u16, rows: u16) -> Result<Pty> {
         unsafe {
             let (mut in_r, mut in_w, mut out_r, mut out_w) = (HANDLE::default(), HANDLE::default(), HANDLE::default(), HANDLE::default());
@@ -196,7 +216,7 @@ impl Drop for Pty {
     }
 }
 /// Читает до конца потока; None, когда процесс закрыт.
-pub fn read(h: Handle, buf: &mut [u8]) -> Option<usize> {
+pub fn read(h: &Handle, buf: &mut [u8]) -> Option<usize> {
     let mut n = 0u32;
     unsafe { ReadFile(h.0, Some(buf), Some(&mut n), None).ok()?; }
     (n > 0).then_some(n as usize)

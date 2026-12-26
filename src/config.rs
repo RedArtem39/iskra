@@ -25,7 +25,7 @@ pub enum Kind {
 pub struct Item { pub section: &'static str, pub key: &'static str, pub label: &'static str, pub kind: Kind }
 
 macro_rules! settings {
-    ($($sec:literal { $($key:ident : $t:ty = $def:expr, $label:literal, $kind:expr;)* })*) => {
+    ($($sec:literal { $($key:ident : $t:ty = $def:expr, $label:expr, $kind:expr;)* })*) => {
         #[derive(Clone, PartialEq, Debug)]
         pub struct Config { $($(pub $key: $t,)*)* pub keys: BTreeMap<String, String>, pub profiles: Vec<Profile> }
         impl Default for Config { fn default() -> Self { Config { $($($key: $def.into(),)*)* keys: BTreeMap::new(), profiles: vec![] } } }
@@ -38,16 +38,19 @@ macro_rules! settings {
 }
 const fn sl(min: f32, max: f32, step: f32, unit: &'static str) -> Kind { Kind::Slider { min, max, step, unit } }
 
+/// В Linux фон под окном видит только композитор, поэтому блюр у него и просим.
+const BLUR: Kind = if cfg!(windows) { Kind::Choice(&[("off", "Нет"), ("kawase", "Dual Kawase"), ("acrylic", "Акрил")]) } else { Kind::Choice(&[("off", "Нет"), ("kawase", "Композитор")]) };
+
 settings! {
     "Текст" {
         font: String = "Cascadia Code", "Шрифт", Kind::Font;
-        font_size: f32 = 12.0, "Размер", sl(6.0, 40.0, 0.5, " пт");
-        font_weight: f32 = 400.0, "Насыщенность", sl(100.0, 900.0, 50.0, "");
-        line_height: f32 = 1.0, "Высота строки", sl(0.8, 2.0, 0.05, "×");
-        cell_width: f32 = 1.0, "Ширина клетки", sl(0.8, 1.5, 0.05, "×");
+        font_size: f32 = 12.0_f32, "Размер", sl(6.0, 40.0, 0.5, " пт");
+        font_weight: f32 = 400.0_f32, "Насыщенность", sl(100.0, 900.0, 50.0, "");
+        line_height: f32 = 1.0_f32, "Высота строки", sl(0.8, 2.0, 0.05, "×");
+        cell_width: f32 = 1.0_f32, "Ширина клетки", sl(0.8, 1.5, 0.05, "×");
         ligatures: bool = true, "Лигатуры", Kind::Toggle;
         font_features: String = "", "Функции OpenType", Kind::Text("ss01, zero");
-        text_contrast: f32 = 1.0, "Контраст букв", sl(0.0, 3.0, 0.1, "");
+        text_contrast: f32 = 1.0_f32, "Контраст букв", sl(0.0, 3.0, 0.1, "");
         bold_bright: bool = false, "Жирный ярким цветом", Kind::Toggle;
     }
     "Цвета" {
@@ -59,60 +62,60 @@ settings! {
         accent: String = "", "Акцент интерфейса", Kind::Color;
     }
     "Окно" {
-        opacity: f32 = 0.85, "Непрозрачность", sl(0.0, 1.0, 0.01, "%");
-        opacity_inactive: f32 = 1.0, "Без фокуса умножить на", sl(0.2, 1.0, 0.01, "%");
+        opacity: f32 = 0.85_f32, "Непрозрачность", sl(0.0, 1.0, 0.01, "%");
+        opacity_inactive: f32 = 1.0_f32, "Без фокуса умножить на", sl(0.2, 1.0, 0.01, "%");
         opaque_cells: bool = true, "Плотный фон клеток", Kind::Toggle;
-        blur: String = "kawase", "Блюр под окном", Kind::Choice(&[("off", "Нет"), ("kawase", "Dual Kawase"), ("acrylic", "Акрил")]);
-        blur_radius: f32 = 60.0, "Радиус блюра", sl(4.0, 200.0, 2.0, " px");
-        blur_saturation: f32 = 1.2, "Насыщенность блюра", sl(0.1, 3.0, 0.05, "×");
-        blur_grain: f32 = 0.0, "Зерно", sl(0.0, 0.2, 0.005, "");
-        padding_x: f32 = 10.0, "Отступ по бокам", sl(0.0, 80.0, 1.0, " px");
-        padding_y: f32 = 8.0, "Отступ сверху и снизу", sl(0.0, 80.0, 1.0, " px");
-        corner_radius: f32 = -1.0, "Скругление (dwmx)", sl(-1.0, 40.0, 1.0, " px");
+        blur: String = "kawase", "Блюр под окном", BLUR;
+        blur_radius: f32 = 60.0_f32, "Радиус блюра", sl(4.0, 200.0, 2.0, " px");
+        blur_saturation: f32 = 1.2_f32, "Насыщенность блюра", sl(0.1, 3.0, 0.05, "×");
+        blur_grain: f32 = 0.0_f32, "Зерно", sl(0.0, 0.2, 0.005, "");
+        padding_x: f32 = 10.0_f32, "Отступ по бокам", sl(0.0, 80.0, 1.0, " px");
+        padding_y: f32 = 8.0_f32, "Отступ сверху и снизу", sl(0.0, 80.0, 1.0, " px");
+        corner_radius: f32 = -1.0_f32, if cfg!(windows) { "Скругление (dwmx)" } else { "Скругление" }, sl(-1.0, 40.0, 1.0, " px");
         border_color: String = "", "Цвет рамки", Kind::Color;
-        start_cols: f32 = 120.0, "Столбцов при запуске", sl(40.0, 300.0, 1.0, "");
-        start_rows: f32 = 32.0, "Строк при запуске", sl(10.0, 100.0, 1.0, "");
+        start_cols: f32 = 120.0_f32, "Столбцов при запуске", sl(40.0, 300.0, 1.0, "");
+        start_rows: f32 = 32.0_f32, "Строк при запуске", sl(10.0, 100.0, 1.0, "");
     }
     "Картинка" {
-        image: String = "", "Файл фона", Kind::Text("C:\\...\\wall.jpg");
-        image_opacity: f32 = 0.35, "Видимость", sl(0.0, 1.0, 0.01, "%");
-        image_blur: f32 = 0.0, "Блюр (dual Kawase)", sl(0.0, 200.0, 2.0, " px");
+        image: String = "", "Файл фона", Kind::Text(if cfg!(windows) { "C:\\...\\wall.jpg" } else { "/home/.../wall.jpg" });
+        image_opacity: f32 = 0.35_f32, "Видимость", sl(0.0, 1.0, 0.01, "%");
+        image_blur: f32 = 0.0_f32, "Блюр (dual Kawase)", sl(0.0, 200.0, 2.0, " px");
         image_fit: String = "cover", "Размещение", Kind::Choice(&[("cover", "Заполнить"), ("contain", "Вписать"), ("stretch", "Растянуть")]);
     }
     "Вкладки" {
         tab_bar: String = "always", "Полоса вкладок", Kind::Choice(&[("always", "Всегда"), ("multiple", "Если > 1"), ("never", "Скрыта")]);
         tab_style: String = "card", "Вид вкладки", Kind::Choice(&[("card", "Карточка"), ("pill", "Пилюля"), ("slant", "Kitty"), ("line", "Линия")]);
-        tab_height: f32 = 40.0, "Высота полосы", sl(28.0, 60.0, 1.0, " px");
-        tab_width: f32 = 220.0, "Ширина вкладки", sl(80.0, 400.0, 5.0, " px");
-        tab_radius: f32 = 8.0, "Скругление", sl(0.0, 20.0, 1.0, " px");
-        tab_font_size: f32 = 12.5, "Размер подписи", sl(9.0, 20.0, 0.5, " px");
+        tab_height: f32 = 40.0_f32, "Высота полосы", sl(28.0, 60.0, 1.0, " px");
+        tab_width: f32 = 220.0_f32, "Ширина вкладки", sl(80.0, 400.0, 5.0, " px");
+        tab_radius: f32 = 8.0_f32, "Скругление", sl(0.0, 20.0, 1.0, " px");
+        tab_font_size: f32 = 12.5_f32, "Размер подписи", sl(9.0, 20.0, 0.5, " px");
         window_buttons: bool = true, "Кнопки окна", Kind::Toggle;
     }
     "Курсор" {
         cursor_shape: String = "bar", "Форма", Kind::Choice(&[("block", "Блок"), ("bar", "Черта"), ("under", "Низ")]);
-        cursor_width: f32 = 2.0, "Толщина", sl(1.0, 8.0, 1.0, " px");
+        cursor_width: f32 = 2.0_f32, "Толщина", sl(1.0, 8.0, 1.0, " px");
         cursor_blink: bool = true, "Мигание", Kind::Toggle;
-        cursor_period: f32 = 1060.0, "Период мигания", sl(200.0, 3000.0, 20.0, " мс");
+        cursor_period: f32 = 1060.0_f32, "Период мигания", sl(200.0, 3000.0, 20.0, " мс");
         cursor_fade: bool = true, "Плавное мигание", Kind::Toggle;
     }
     "Анимации" {
         animations: bool = true, "Включить анимации", Kind::Toggle;
-        cursor_move: f32 = 90.0, "Движение курсора", sl(0.0, 400.0, 10.0, " мс");
-        cursor_trail: f32 = 0.6, "Шлейф курсора", sl(0.0, 1.0, 0.05, "%");
-        scroll_time: f32 = 120.0, "Плавная прокрутка", sl(0.0, 500.0, 10.0, " мс");
-        ui_time: f32 = 160.0, "Вкладки и панели", sl(0.0, 500.0, 10.0, " мс");
+        cursor_move: f32 = 90.0_f32, "Движение курсора", sl(0.0, 400.0, 10.0, " мс");
+        cursor_trail: f32 = 0.6_f32, "Шлейф курсора", sl(0.0, 1.0, 0.05, "%");
+        scroll_time: f32 = 120.0_f32, "Плавная прокрутка", sl(0.0, 500.0, 10.0, " мс");
+        ui_time: f32 = 160.0_f32, "Вкладки и панели", sl(0.0, 500.0, 10.0, " мс");
     }
     "Шейдеры" {
         shader_animate: bool = true, "Обновлять каждый кадр", Kind::Toggle;
-        shader_fps: f32 = 60.0, "Предел кадров", sl(10.0, 240.0, 5.0, "");
+        shader_fps: f32 = 60.0_f32, "Предел кадров", sl(10.0, 240.0, 5.0, "");
         shaders: Vec<String> = Vec::<String>::new(), "Шейдеры по порядку", Kind::Shaders;
     }
     "Профили" {
         profile: String = "", "Отмеченный открывается в новых вкладках", Kind::Profile;
     }
     "Поведение" {
-        history: f32 = 10000.0, "Строк истории", sl(0.0, 100000.0, 1000.0, "");
-        scroll_lines: f32 = 3.0, "Строк за щелчок колеса", sl(1.0, 20.0, 1.0, "");
+        history: f32 = 10000.0_f32, "Строк истории", sl(0.0, 100000.0, 1000.0, "");
+        scroll_lines: f32 = 3.0_f32, "Строк за щелчок колеса", sl(1.0, 20.0, 1.0, "");
         scrollbar: String = "auto", "Полоса прокрутки", Kind::Choice(&[("auto", "Авто"), ("always", "Всегда"), ("never", "Нет")]);
         copy_on_select: bool = false, "Копировать при выделении", Kind::Toggle;
         right_click: String = "paste", "Правая кнопка", Kind::Choice(&[("paste", "Копия/вставка"), ("off", "Ничего")]);
@@ -126,7 +129,9 @@ pub struct Profile { pub name: String, pub command: String, pub dir: String }
 
 pub fn dir() -> PathBuf {
     if let Some(d) = std::env::var_os("ISKRA_CONFIG_DIR") { return d.into(); }
-    PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("Iskra")
+    if cfg!(windows) { return PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("Iskra"); }
+    let set = std::env::var_os("XDG_CONFIG_HOME").filter(|d| !d.is_empty()).map(PathBuf::from);
+    set.unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config")).join("iskra")
 }
 pub fn path() -> PathBuf { dir().join("config.toml") }
 

@@ -18,6 +18,7 @@ wait 400
 expect panel false
 key enter
 waitfor spark
+wait 300
 type echo one
 down 11 57
 move 60 57
